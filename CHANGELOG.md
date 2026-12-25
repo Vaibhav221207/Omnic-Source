@@ -23,6 +23,9 @@ gcc 15.2.0, and VS Code 1.146.
 - Collection matching keeps each observed entry distinct, checks ambiguous
   unordered pairings, and treats opaque keys as incomplete. Oversized raw
   integers and unsupported timeouts receive input errors rather than crashes.
+- JavaScript-only verification works with Node.js 20; TypeScript verification
+  needs native type stripping and reports a clear runtime requirement when
+  unavailable. The full self-test includes TypeScript.
 - `--self-test` proves the comparison catches known differences, and
   `python dev.py semantics` holds the rules to the 328-case catalogue.
 

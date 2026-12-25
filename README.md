@@ -63,35 +63,44 @@ newer** on PATH. C blocks also need **gcc** (on Windows, for example
 MinGW-w64). Omnic itself has no other dependencies and needs no API key, model
 download, or paid service.
 
-From a built wheel:
+For JavaScript-only verification, Node.js 20 or newer is sufficient. Use
+**Node.js 24.x** for native TypeScript and the full verifier self-test; a
+current Node.js 22 release with native type stripping also supports TypeScript.
+
+Start in PowerShell. Install Git, Python and Node.js if you have not already:
 
 ```powershell
-python -m pip install dist\omnic-0.8.0-py3-none-any.whl
-omnic doctor
+git clone https://github.com/Vaibhav221207/Omnic-Source.git
+Set-Location Omnic-Source
+python -m venv .venv
+& .\.venv\Scripts\python.exe -m pip install .
+& .\.venv\Scripts\python.exe -m omnic doctor
+& .\.venv\Scripts\python.exe -m omnic run examples\hello.poly
+& .\.venv\Scripts\python.exe -m omnic verify --self-test
 ```
 
-From this source folder:
+This installs from the source checkout, with no existing wheel required. The
+first install may download standard Python build tools; Omnic needs no model,
+API key or paid service. The explicit virtual-environment interpreter avoids
+PATH or activation-script issues. `omnic doctor` lists available runtimes.
 
-```powershell
-python -m pip install .
-omnic doctor
-```
+For prebuilt packages, check [GitHub Releases](https://github.com/Vaibhav221207/Omnic-Source/releases).
+Use the wheel or VSIX only when the matching asset is actually attached to a
+release; a source checkout does not contain built installers. To build your
+own packages, see [docs/RELEASING.md](docs/RELEASING.md).
 
-`omnic doctor` lists each language, the runtime it found, and what to install
-if something is missing.
-
-If you only want to use Omnic inside VS Code, you can skip the steps above:
-the Omnic Studio extension comes with its own copy of the runner and needs
-only Python and Node.js. See [studio/README.md](studio/README.md).
+Omnic Studio includes the runner in its packaged VSIX, so you do not need a
+separate pip install when using the extension. See [studio/README.md](studio/README.md).
 
 A step-by-step first session is in [docs/QUICKSTART.md](docs/QUICKSTART.md).
 
 ## Try the verifier
 
-After installing from this source checkout, run the built-in comparison smoke test:
+After the source installation above, run the built-in comparison smoke test
+from the checkout:
 
 ```powershell
-omnic verify --self-test
+& .\.venv\Scripts\python.exe -m omnic verify --self-test
 ```
 
 It runs known Python/JavaScript examples and checks that their expected differences,
@@ -101,7 +110,7 @@ To compare your own two implementations, provide a JSON Lines input file
 and run, for example:
 
 ```powershell
-omnic verify prices.py prices.ts --inputs inputs.jsonl --out omnic-verify
+& .\.venv\Scripts\python.exe -m omnic verify prices.py prices.ts --inputs inputs.jsonl --out omnic-verify
 ```
 
 See [the verifier guide](docs/VERIFY.md) for supported functions, input syntax,

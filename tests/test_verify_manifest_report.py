@@ -53,7 +53,7 @@ class ManifestReportTests(unittest.TestCase):
         for report, original in zip(findings, inputs[1:3]):
             for key, value in original.items():
                 self.assertEqual(report[key], value)
-            self.assertEqual(report["replay_argv"], ["omnic", "verify", "--manifest=" + str(self.manifest),
+            self.assertEqual(report["replay_argv"], ["omnic", "verify", "--manifest=" + str(self.manifest.resolve()),
                              "--group=" + original["group"], "--case=dup", *flags])
         summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
         self.assertEqual(immediate, summary)

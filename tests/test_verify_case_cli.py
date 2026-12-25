@@ -38,8 +38,9 @@ class CasesCLI(unittest.TestCase):
             finding, = json.loads((out / "findings.json").read_text(encoding="utf-8"))
             self.assertEqual((finding["group"], finding["id"]), ("cases", "-second"))
             argv = finding["replay_argv"]
-            for arg in (str(left), str(right), "--cases=" + str(cases), "--function=step",
-                        "--contract=" + str(contract), "--timeout=7.0", "--case=-second"):
+            # Replay paths are canonical; Windows temp directories may use 8.3 aliases.
+            for arg in (str(left.resolve()), str(right.resolve()), "--cases=" + str(cases.resolve()), "--function=step",
+                        "--contract=" + str(contract.resolve()), "--timeout=7.0", "--case=-second"):
                 self.assertIn(arg, argv)
             self.assertFalse(any(arg.startswith("--group") for arg in argv))
             replay = run_cli(*argv[1:])

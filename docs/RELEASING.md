@@ -14,7 +14,12 @@ explicit decision.
 | `dist/omnic-studio-<version>.vsix` | The VS Code extension. |
 | `dist/SHA256SUMS.txt` | Checksums of the three files. |
 
-The runner and the extension always share one version number.
+The runner and the extension always share one version number. These files are
+not committed to the source checkout. If the matching assets are attached to a
+[GitHub Release](https://github.com/Vaibhav221207/Omnic-Source/releases), users
+can download them there. Otherwise follow the build instructions below or
+[install the CLI from source](QUICKSTART.md). GitHub Release assets are separate
+from package-index or VS Code Marketplace publication.
 
 ## Before building
 
@@ -27,14 +32,15 @@ Decisions only the owner can make. A release should not go out without them:
    `omnic-local`. A marketplace needs a real publisher ID. Changing it changes
    the extension's identifier. The source preview does not publish to a marketplace.
 3. **Repository address.** The source repository is
-   [github.com/Vaibhav221207/Omnic](https://github.com/Vaibhav221207/Omnic-Source).
+   [github.com/Vaibhav221207/Omnic-Source](https://github.com/Vaibhav221207/Omnic-Source).
    Package metadata points to this repository; publishing packages remains a
    separate decision.
 
 ## Build
 
-Requirements: Python 3.10+, Node.js 20+ with npm, and internet access once to
-download build tools. Omnic itself has no dependencies.
+Requirements: Python 3.10+, Node.js 24.x with npm (recommended for the verifier
+and its TypeScript self-test), and internet access once to download build tools.
+Omnic itself has no dependencies.
 
 ```powershell
 python dev.py test            # Python tests
@@ -76,12 +82,23 @@ The trial above uses the same computer, so it cannot catch something that only
 this machine has. Before a public release, repeat it by hand on a Windows
 machine that has never had Omnic on it:
 
-1. Install Python 3.10+ and Node.js 20+.
-2. `python -m pip install omnic-<version>-py3-none-any.whl`
-3. `omnic doctor`
-4. Follow [QUICKSTART.md](QUICKSTART.md) from step 3.
-5. In VS Code: Extensions view, **…**, **Install from VSIX…**; open a `.poly`
-   file; run **Omnic: Check Runtimes**; press `Ctrl+Alt+R`.
+1. Install Python 3.10+ and Node.js 24.x.
+2. In a separate folder containing the actual matching wheel, create a fresh
+   virtual environment and install the wheel (example for 0.8.0):
+   ```powershell
+   python -m venv .venv
+   & .\.venv\Scripts\python.exe -m pip install .\omnic-0.8.0-py3-none-any.whl
+   & .\.venv\Scripts\python.exe -m omnic doctor
+   & .\.venv\Scripts\python.exe -m omnic verify --self-test
+   ```
+3. Obtain the examples by cloning the source repository (or downloading its
+   GitHub source archive). Run the examples in [QUICKSTART.md](QUICKSTART.md)
+   from the checkout using the wheel environment's interpreter, not a source
+   install. If you have not activated it, specify its full `python.exe` path.
+4. In VS Code: Extensions view, **...**, **Install from VSIX...**; select the
+   actual matching VSIX, open a `.poly` file, run **Omnic: Check Runtimes**,
+   and press `Ctrl+Alt+R`.
+
 
 ## Changing the version
 
@@ -109,7 +126,7 @@ recorded in the changelog.
 
 ## Supported environments
 
-| | Verified by running | Configured in CI, not yet run |
+| | Verified by running on Windows | Configured in CI; not yet fully verified |
 | --- | --- | --- |
 | Windows 11 | yes | `windows-latest` |
 | Python | 3.14 | 3.10, 3.12, 3.14 |

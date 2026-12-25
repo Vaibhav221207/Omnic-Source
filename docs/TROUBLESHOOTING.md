@@ -9,10 +9,13 @@ anything missing.
 
 pip installed the command into a folder that is not on PATH. Either:
 
-- use `python -m omnic` in place of `omnic` (it is the same program), or
-- install into a virtual environment and activate it, or
-- add Python's `Scripts` folder to PATH. `python -m pip show -f omnic` shows
-  where the files went.
+- after the [source Quickstart](QUICKSTART.md), use
+  `& .\.venv\Scripts\python.exe -m omnic doctor` from the checkout, or
+- activate the virtual environment where Omnic is installed and use
+  `omnic doctor` or `python -m omnic doctor`, or
+- add that interpreter's `Scripts` folder to PATH. Run
+  `python -m pip show -f omnic` with the same interpreter you installed into
+  to locate the files.
 
 ### `omnic doctor` says JavaScript is missing
 
@@ -32,6 +35,13 @@ without a header cannot be checked, because detection needs every runtime.
 C blocks need gcc. On Windows, install MinGW-w64, make sure `gcc --version`
 works in a new terminal, or set `OMNIC_CC` to the full path of `gcc.exe`.
 Files without `[c]` blocks are not affected.
+
+### `TypeScript requires Node.js with built-in type stripping enabled`
+
+JavaScript-only verification works with Node.js 20+. To verify TypeScript
+files directly or run the full verifier self-test, install Node.js 24.x or
+a current Node.js 22 release with native type stripping enabled. Alternatively,
+compile TypeScript to JavaScript before verifying.
 
 ### `Node.js 18.x is too old`
 

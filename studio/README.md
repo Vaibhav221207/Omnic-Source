@@ -16,6 +16,22 @@ for step-by-step help.
 The extension does not contain its own language logic: everything it shows
 comes from that runner, through the documented `omnic` command interface.
 
+## Install on Windows
+
+The source checkout is not itself a VS Code installer. If a matching VSIX is
+attached to a [GitHub Release](https://github.com/Vaibhav221207/Omnic-Source/releases),
+download it. Otherwise build the extension from the source checkout using
+`python dev.py build` at the repository root (requires npm and internet access
+for build dependencies). See the [build instructions](../docs/RELEASING.md)
+for prerequisites and package checks. The resulting file is
+`dist/omnic-studio-0.8.0.vsix`.
+
+In VS Code's Extensions view choose **...** then **Install from VSIX...** and
+select the VSIX file you actually downloaded or built. After installation,
+run **Omnic: Check Runtimes** and **Omnic: Open Setup Guide** from the Command
+Palette. The packaged VSIX bundles the Omnic runner; it requires Python and
+Node.js for JavaScript programs, but not a separate pip install.
+
 ## What you get
 
 - **Readable language boundaries.** Each statement gets a coloured bar in the
@@ -85,7 +101,7 @@ On macOS use `Cmd` in place of `Ctrl`.
   language Omnic actually chose.
 - Language detection is experimental. When Omnic cannot decide, it asks you to
   add a tag or header rather than guessing.
-- Tested on Windows with VS Code 1.90 or newer.
+- Requires VS Code 1.90 or newer. Windows is the tested platform.
 
 ## Licence
 

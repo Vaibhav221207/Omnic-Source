@@ -11,6 +11,13 @@ omnic verify prices.py prices.ts --inputs inputs.jsonl
 Omnic runs your code with your own permissions. It is not a security sandbox: only compare code
 you trust.
 
+JavaScript-only verification works with Node.js 20 or newer. Native TypeScript
+requires a runtime with built-in type stripping enabled; Node.js 24.x is
+recommended. A current Node.js 22 release also supports native TypeScript. The
+full `omnic verify --self-test` includes TypeScript cases. Compile TypeScript
+projects to JavaScript first if they use syntax that native type stripping does
+not support.
+
 ## Compare named cases from Python
 
 Use `compare_cases` when you need one result per input, including matches and repeated

@@ -9,7 +9,7 @@
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { inspect } from "node:util";
-import { stripTypeScriptTypes } from "node:module";
+import * as nodeModule from "node:module";
 
 const MARK = "\x1eOMNIC ";
 const TWO_53 = 2n ** 53n;
@@ -18,6 +18,12 @@ const answer = process.stdout.write.bind(process.stdout);
 const AsyncFunction = (async () => {}).constructor;
 const ASSIGNS_RESULT = /^\s*result\s*(?::[^=\n]+)?=(?!=)/m;
 let exportsFound = {};
+
+const TS_REQUIREMENT = "TypeScript requires Node.js with built-in type stripping enabled; use Node.js 24 or a current Node.js 22 release (JavaScript works on Node.js 20).";
+
+function requireTypeScript() {
+  if (typeof nodeModule.stripTypeScriptTypes !== "function") throw new Error(TS_REQUIREMENT);
+}
 
 // Console output from user code goes to stderr, away from the answers.
 for (const name of ["log", "info", "warn", "error", "debug", "trace", "dir", "table"]) {
@@ -150,7 +156,15 @@ function show(value) {
 // ------------------------------------------------------------------ requests
 
 async function load(path) {
-  const ns = await import(pathToFileURL(path).href);
+  const typescript = /\.[cm]?ts$/i.test(path);
+  if (typescript) requireTypeScript();
+  let ns;
+  try {
+    ns = await import(pathToFileURL(path).href);
+  } catch (error) {
+    if (typescript && error?.code === "ERR_UNKNOWN_FILE_EXTENSION") throw new Error(TS_REQUIREMENT);
+    throw error;
+  }
   exportsFound = {};
   const fallback = ns.default;
   if (fallback && typeof fallback === "object") {
@@ -196,10 +210,11 @@ async function call(request) {
 }
 
 async function evaluate(request) {
+  if (request.typescript) requireTypeScript();
   let code = request.code;
   let fn;
   try {
-    if (request.typescript) code = stripTypeScriptTypes(code);
+    if (request.typescript) code = nodeModule.stripTypeScriptTypes(code);
     fn = ASSIGNS_RESULT.test(code)
       ? new AsyncFunction(`"use strict";\nlet result;\n${code}\n;return [result];`)
       : new AsyncFunction(`"use strict";\nreturn [(\n${code}\n)];`);

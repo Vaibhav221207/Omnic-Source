@@ -9,6 +9,7 @@ calls the two results equal, so the test can fail for the right reason.
 from __future__ import annotations
 
 import contextlib
+import functools
 import io
 import json
 import re
@@ -89,6 +90,79 @@ def json_route_equal(python_value, javascript_text: str) -> bool:
     js = subprocess.run(["node", "-e", f"process.stdout.write(JSON.stringify({javascript_text}))"],
                         capture_output=True, text=True, check=True).stdout
     return json.loads(json.dumps(python_value).replace("NaN", "null")) == json.loads(js)
+
+
+@functools.cache
+def supports_type_strip_api():
+    """Check the actual Node on PATH, not the action runner runtime."""
+    import subprocess
+    result = subprocess.run(
+        ["node", "-p", "typeof require('node:module').stripTypeScriptTypes === 'function'"],
+        capture_output=True, text=True, timeout=30, check=True)
+    return result.stdout.strip() == "true"
+
+
+@functools.cache
+def supports_native_typescript():
+    """Test file loading independently of the expression-stripping API."""
+    if not supports_type_strip_api():
+        return False
+    import subprocess
+    fixture = verify_cli.SELFTEST / "pair.ts"
+    result = subprocess.run(
+        ["node", "--no-warnings", "-e",
+         "import(require('node:url').pathToFileURL(process.argv[1]).href).catch(e=>{"
+         "if(e.code==='ERR_UNKNOWN_FILE_EXTENSION') process.exitCode=3;"
+         "else { console.error(e); process.exitCode=1; }})", str(fixture)],
+        capture_output=True, text=True, timeout=30)
+    if result.returncode == 3:
+        return False
+    result.check_returncode()
+    return True
+
+
+class RuntimeCapabilities(unittest.TestCase):
+    def test_javascript_fixture_detects_all_known_differences_and_controls(self):
+        fixtures = verify_cli.SELFTEST
+        expected = json.loads((fixtures / "expected.json").read_text(encoding="utf-8"))
+        given = inputs_mod.load(fixtures / "inputs.jsonl")
+        from omnic.verify.run import Settings, verify
+        from omnic.verify_api import side_for
+        result = verify(side_for(fixtures / "pair.py"), side_for(fixtures / "pair.mjs"),
+                        given, Contract.strict(), Settings(timeout=10))
+        self.assertEqual({f["function"]["left"] for f in result.findings}, set(expected["different"]))
+        self.assertEqual({f["function"] for f in result.summary["incomplete"]}, set(expected["incomplete"]))
+        self.assertEqual(result.summary["inputs"]["same"], len(expected["same"]))
+
+    def test_typescript_load_is_actionable_when_native_loading_unavailable(self):
+        if supports_native_typescript():
+            self.skipTest("Native TypeScript checks are covered separately on this Node runtime")
+        for suffix in (".ts", ".mts", ".cts"):
+            with self.subTest(suffix=suffix):
+                pair = Pair(self, "def f(x): return x", "export const f = (x: number) => x;",
+                            [{"args":[1]}], suffix=suffix)
+                code, text, _ = pair.run()
+                self.assertNotEqual(code, EXIT_OK)
+                self.assertIn("TypeScript requires", text)
+                self.assertIn("Node.js 24", text)
+    def test_typescript_eval_is_independent_of_native_file_loading(self):
+        # The strip API can exist even when native TypeScript file loading is disabled.
+        import subprocess
+        worker = SRC / "omnic" / "adapters" / "workers" / "verify_observer.mjs"
+        process = subprocess.run(["node", "--no-warnings", str(worker)],
+            input=json.dumps({"op":"eval","typescript":True,"code":"1 as number"})+"\n",
+            capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(process.returncode, 0, process.stderr)
+        marker = "\x1eOMNIC "
+        self.assertTrue(process.stdout.startswith(marker), process.stdout)
+        response = json.loads(process.stdout[len(marker):])
+        if supports_type_strip_api():
+            self.assertNotIn("failure", response)
+            self.assertEqual(response["result"], floatt(1.0, ambiguous=True) | {"text": "1"})
+        else:
+            self.assertIn("TypeScript requires", response["failure"])
+            self.assertIn("Node.js 24", response["failure"])
+            self.assertNotIn("result", response)
 
 
 class CoreIsLanguageNeutral(unittest.TestCase):
@@ -495,7 +569,10 @@ class CompareCases(unittest.TestCase):
     def test_incomplete_is_distinct_and_next_case_still_runs(self):
         from omnic.verify_api import compare_cases
 
-        pair = Pair(self, "def f(x):\n    return x\n", "export const f = (x: number) => x;\n", [], ".ts")
+        typed = supports_native_typescript()
+        pair = Pair(self, "def f(x):\n    return x\n",
+                    "export const f = (x: number) => x;\n" if typed else "export const f = x => x;\n",
+                    [], ".ts" if typed else ".mjs")
         cases = [{"id": str(n), "function": "f", "args": [n]} for n in (2**60+1, 2)]
         bad, good = compare_cases(pair.left, pair.right, cases)
         self.assertEqual(bad["status"], "incomplete")
@@ -684,6 +761,8 @@ class RecordsReplayReport(unittest.TestCase):
 
 class TypeScript(unittest.TestCase):
     def test_typescript_file_runs_with_types_stripped(self):
+        if not supports_native_typescript():
+            self.skipTest("native TypeScript unavailable; unsupported-runtime behavior tested separately")
         pair = Pair(self, "def area(w, h):\n    return w * h\n",
                     "export function area(w: number, h: number): number { return w * h; }\n",
                     [{"args": [2, 3]}], suffix=".ts")
@@ -692,6 +771,8 @@ class TypeScript(unittest.TestCase):
         self.assertEqual(summary["right"]["language"], "TypeScript")
 
     def test_typescript_enum_is_a_clear_error(self):
+        if not supports_native_typescript():
+            self.skipTest("native TypeScript unavailable; unsupported-runtime behavior tested separately")
         pair = Pair(self, "def f(x):\n    return x\n", "enum E { A }\nexport const f = (x: number) => x;\n",
                     [{"args": [1]}], suffix=".ts")
         code, text, _ = pair.run()
@@ -723,9 +804,16 @@ class Usage(unittest.TestCase):
 class SelfTest(unittest.TestCase):
     def test_self_test_passes(self):
         code, text = run(["verify", "--self-test"])
-        self.assertEqual(code, EXIT_OK, text)
+        if supports_native_typescript():
+            self.assertEqual(code, EXIT_OK, text)
+        else:
+            self.assertNotEqual(code, EXIT_OK)
+            self.assertIn("TypeScript requires", text)
+            self.assertIn("Node.js 24", text)
 
     def test_self_test_fails_when_a_known_difference_is_hidden(self):
+        if not supports_native_typescript():
+            self.skipTest("full JavaScript + TypeScript self-test requires native TypeScript")
         copy = Path(tempfile.mkdtemp(prefix="omnic-selftest-"))
         self.addCleanup(shutil.rmtree, copy, True)
         shutil.copytree(verify_cli.SELFTEST, copy, dirs_exist_ok=True)

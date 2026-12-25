@@ -1,0 +1,856 @@
+title = "Numbers: integers, floats, division, overflow"
+intro = """
+Python has unbounded integers (`int`) and IEEE-754 doubles (`float`) as two separate types.
+JavaScript has one `number` type (an IEEE-754 double) plus `BigInt`, which never mixes with
+`number`. Most arithmetic traps follow from that: where Python keeps an exact integer or raises,
+JavaScript rounds, wraps to 32 bits, or returns `Infinity` / `NaN`.
+"""
+
+[[case]]
+id = "numbers.floor-division-negative"
+title = "Floor division of a negative number"
+input = "-7 and 2"
+python = '''-7 // 2'''
+python_result = "int -4"
+javascript = '''Math.trunc(-7 / 2)'''
+javascript_result = "number -3"
+why = "Python's // floors (rounds toward minus infinity); Math.trunc and `| 0` round toward zero. They agree only for non-negative results."
+ai_trap = "Translating `a // b` as `Math.trunc(a / b)` or `(a / b) | 0`. The faithful form is `Math.floor(a / b)` (for exact integers below 2**53)."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#binary-arithmetic-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/trunc"]
+
+[[case]]
+id = "numbers.true-division-whole"
+title = "True division with a whole result"
+input = "6 and 3"
+python = '''6 / 3'''
+python_result = "float 2.0"
+javascript = '''6 / 3'''
+javascript_result = "number 2"
+why = "Python's / always returns a float. JavaScript has one number type, so a whole result cannot be told apart from an integer."
+ai_trap = "None in the translation; the trap is in the comparison: a strict comparator sees float 2.0 against an integer-looking 2."
+severity = "medium"
+contract = "text_form_ignored"
+contract_note = "The values are the same; only how each language prints or names them differs, so a value comparison (omnic verify) reports nothing."
+sources = ["https://docs.python.org/3/reference/expressions.html#binary-arithmetic-operations", "https://tc39.es/ecma262/#sec-ecmascript-language-types-number-type"]
+
+[[case]]
+id = "numbers.modulo-negative-dividend"
+title = "Modulo of a negative dividend"
+input = "-7 and 3"
+python = '''-7 % 3'''
+python_result = "int 2"
+javascript = '''-7 % 3'''
+javascript_result = "number -1"
+why = "Python's % takes the sign of the divisor (floored modulo); JavaScript's % is a remainder that takes the sign of the dividend (truncated)."
+ai_trap = "Copying `%` unchanged. Faithful: `((a % b) + b) % b` for a positive divisor."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#binary-arithmetic-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Remainder"]
+
+[[case]]
+id = "numbers.modulo-negative-divisor"
+title = "Modulo by a negative divisor"
+input = "7 and -3"
+python = '''7 % -3'''
+python_result = "int -2"
+javascript = '''7 % -3'''
+javascript_result = "number 1"
+why = "Same rule as above from the other side: Python's result has the divisor's sign."
+ai_trap = "The common fix `((a % b) + b) % b` is only right for positive b; with b = -3 it gives -2 here by luck but differs elsewhere. Test negative divisors."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#binary-arithmetic-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Remainder"]
+
+[[case]]
+id = "numbers.float-modulo"
+title = "Float modulo of a negative number"
+input = "-1.5 and 1"
+python = '''-1.5 % 1'''
+python_result = "float 0.5"
+javascript = '''-1.5 % 1'''
+javascript_result = "number -0.5"
+why = "The floored-versus-truncated rule also applies to floats, e.g. when taking a fractional part or wrapping an angle."
+ai_trap = "Using `x % 1` as 'fractional part' or `angle % 360` to wrap angles; both go negative in JavaScript."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#binary-arithmetic-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Remainder"]
+
+[[case]]
+id = "numbers.modulo-negative-zero"
+title = "Remainder that is zero keeps the dividend's sign"
+input = "-4 and 2"
+python = '''-4 % 2'''
+python_result = "int 0"
+javascript = '''-4 % 2'''
+javascript_result = "number -0"
+why = "ECMAScript's remainder takes the sign of the dividend even when it is zero, giving -0. Python ints have no negative zero."
+ai_trap = "Invisible in `console.log` (prints 0) and in JSON, but `Object.is(r, 0)` is false and `1 / r` is -Infinity."
+severity = "low"
+contract = "negative_zero_equal"
+sources = ["https://tc39.es/ecma262/#sec-numeric-types-number-remainder", "https://docs.python.org/3/reference/expressions.html#binary-arithmetic-operations"]
+
+[[case]]
+id = "numbers.divmod-mixed"
+title = "divmod translated as floor plus remainder"
+input = "-7 and 2"
+python = '''divmod(-7, 2)'''
+python_result = "tuple (-4, 1)"
+javascript = '''[Math.floor(-7 / 2), -7 % 2]'''
+javascript_result = "object [ -4, -1 ]"
+why = "divmod(a, b) returns (a // b, a % b), both floored. Pairing Math.floor with JavaScript's truncated % breaks the identity q * b + r == a."
+ai_trap = "Fixing the quotient but not the remainder; the pair is then inconsistent."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#divmod", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Remainder"]
+
+[[case]]
+id = "numbers.division-by-zero"
+title = "Division by zero"
+input = "1 and 0"
+python = '''1 / 0'''
+python_result = "raises ZeroDivisionError"
+javascript = '''1 / 0'''
+javascript_result = "number Infinity"
+why = "Python raises for every division or modulo by zero; IEEE-754 arithmetic in JavaScript returns Infinity, -Infinity or NaN."
+ai_trap = "A guard that relied on the exception (try/except ZeroDivisionError) disappears; the Infinity flows on into totals or JSON (where it becomes null)."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/exceptions.html#ZeroDivisionError", "https://tc39.es/ecma262/#sec-numeric-types-number-divide"]
+
+[[case]]
+id = "numbers.float-zero-by-zero"
+title = "Zero divided by zero"
+input = "0.0 and 0.0"
+python = '''0.0 / 0.0'''
+python_result = "raises ZeroDivisionError"
+javascript = '''0 / 0'''
+javascript_result = "number NaN"
+why = "Python raises even for float operands; JavaScript returns NaN, which then poisons every later calculation."
+ai_trap = "An average of an empty list: Python raises, the translation returns NaN."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/exceptions.html#ZeroDivisionError", "https://tc39.es/ecma262/#sec-numeric-types-number-divide"]
+
+[[case]]
+id = "numbers.modulo-by-zero"
+title = "Modulo by zero"
+input = "5 and 0"
+python = '''5 % 0'''
+python_result = "raises ZeroDivisionError"
+javascript = '''5 % 0'''
+javascript_result = "number NaN"
+why = "Remainder by zero is NaN in JavaScript and an error in Python."
+ai_trap = "Bucketing with `i % n` where n can be 0."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/exceptions.html#ZeroDivisionError", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Remainder"]
+
+[[case]]
+id = "numbers.above-2-pow-53"
+title = "Integer arithmetic above 2**53"
+input = "2**53 + 1"
+python = '''2**53 + 1'''
+python_result = "int 9007199254740993"
+javascript = '''2**53 + 1'''
+javascript_result = "number 9007199254740992"
+why = "Python ints are exact at any size. A JavaScript number has 53 bits of precision, so above 2**53 not every integer exists and results round silently."
+ai_trap = "IDs, money in minor units, timestamps in nanoseconds, hashes: translated as numbers, they are silently wrong. Use BigInt or strings."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#numeric-types-int-float-complex", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER"]
+
+[[case]]
+id = "numbers.big-literal"
+title = "A big integer literal"
+input = "9007199254740993"
+python = '''9007199254740993'''
+python_result = "int 9007199254740993"
+javascript = '''9007199254740993'''
+javascript_result = "number 9007199254740992"
+why = "The literal itself is rounded to the nearest double when the JavaScript source is parsed."
+ai_trap = "Copying a constant (an ID, a modulus, a mask) verbatim. Write `9007199254740993n`."
+severity = "high"
+contract = "real_difference"
+sources = ["https://tc39.es/ecma262/#sec-literals-numeric-literals", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER"]
+
+[[case]]
+id = "numbers.factorial"
+title = "A product that outgrows doubles"
+input = "25!"
+python = '''
+import math
+result = math.factorial(25)
+'''
+python_result = "int 15511210043330985984000000"
+javascript = '''
+let f = 1;
+for (let i = 1; i <= 25; i++) f *= i;
+result = f;
+'''
+javascript_result = "number 1.5511210043330986e+25"
+why = "The Python result is exact; the JavaScript product is the nearest double, printed in exponent form."
+ai_trap = "Combinatorics, checksums and modular arithmetic ported with plain numbers."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/math.html#math.factorial", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER"]
+
+[[case]]
+id = "numbers.bigint-plus-number"
+title = "BigInt mixed with a number"
+input = "10n + 1"
+python = '''10 + 1'''
+python_result = "int 11"
+javascript = '''10n + 1'''
+javascript_result = "throws TypeError"
+why = "BigInt and number never mix implicitly in arithmetic; Python has a single integer type."
+ai_trap = "Switching one variable to BigInt for exactness and leaving literals as numbers; it fails only on the path that mixes them."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/BigInt", "https://docs.python.org/3/library/stdtypes.html#numeric-types-int-float-complex"]
+
+[[case]]
+id = "numbers.bigint-division-truncates"
+title = "BigInt division truncates"
+input = "-7n / 2n"
+python = '''-7 // 2'''
+python_result = "int -4"
+javascript = '''-7n / 2n'''
+javascript_result = "bigint -3n"
+why = "BigInt division rounds toward zero; Python's // floors. Switching to BigInt for exactness keeps the sign bug."
+ai_trap = "Assuming BigInt behaves like Python int; also BigInt `%` keeps the dividend's sign."
+severity = "high"
+contract = "real_difference"
+sources = ["https://tc39.es/ecma262/#sec-numeric-types-bigint-divide", "https://docs.python.org/3/reference/expressions.html#binary-arithmetic-operations"]
+
+[[case]]
+id = "numbers.bigint-vs-int-value"
+title = "The same exact integer as BigInt"
+input = "2**64"
+python = '''2**64'''
+python_result = "int 18446744073709551616"
+javascript = '''2n**64n'''
+javascript_result = "bigint 18446744073709551616n"
+why = "BigInt is the faithful translation of a big Python int, but it is a different JavaScript type from number."
+ai_trap = "A comparator that refuses BigInt, or that converts it with Number() and loses digits."
+severity = "low"
+contract = "text_form_ignored"
+contract_note = "The values are the same; only how each language prints or names them differs, so a value comparison (omnic verify) reports nothing."
+sources = ["https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/BigInt", "https://docs.python.org/3/library/stdtypes.html#numeric-types-int-float-complex"]
+
+[[case]]
+id = "numbers.ten-pow-21"
+title = "A whole number of 22 digits"
+input = "10**21"
+python = '''10**21'''
+python_result = "int 1000000000000000000000"
+javascript = '''10**21'''
+javascript_result = "number 1e+21"
+why = "Number-to-string switches to exponent form at 1e21; Python ints never do."
+ai_trap = "String concatenation of amounts or IDs (`'id' + n`) now produces `id1e+21`."
+severity = "medium"
+contract = "text_form_ignored"
+contract_note = "The values are the same; only how each language prints or names them differs, so a value comparison (omnic verify) reports nothing."
+sources = ["https://tc39.es/ecma262/#sec-numeric-types-number-tostring", "https://docs.python.org/3/library/stdtypes.html#numeric-types-int-float-complex"]
+
+[[case]]
+id = "numbers.exact-int-float-compare"
+title = "Comparing a big int with a float"
+input = "2**53 + 1 against 2.0**53"
+python = '''2**53 + 1 == 2.0**53'''
+python_result = "bool False"
+javascript = '''2**53 + 1 === 2**53'''
+javascript_result = "boolean true"
+why = "Python compares int with float exactly (mathematically); in JavaScript both sides are already rounded doubles."
+ai_trap = "Equality checks on large counters or IDs become true for different values."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#value-comparisons", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER"]
+
+[[case]]
+id = "numbers.negative-base-fraction-power"
+title = "Fractional power of a negative number"
+input = "(-8) ** (1/3)"
+python = '''(-8) ** (1/3)'''
+python_result = "complex (1.0000000000000002+1.7320508075688772j)"
+javascript = '''(-8) ** (1/3)'''
+javascript_result = "number NaN"
+why = "Python 3 returns a complex number for a negative base with a non-integer exponent; JavaScript returns NaN."
+ai_trap = "Neither is the real cube root -2: use Math.cbrt in JavaScript and `-(8 ** (1/3))` or math.cbrt in Python."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#the-power-operator", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/pow"]
+
+[[case]]
+id = "numbers.pow-three-arguments"
+title = "pow with a modulus"
+input = "pow(3, 4, 5)"
+python = '''pow(3, 4, 5)'''
+python_result = "int 1"
+javascript = '''Math.pow(3, 4, 5)'''
+javascript_result = "number 81"
+why = "Python's three-argument pow is modular exponentiation. Math.pow takes two arguments and silently ignores the third."
+ai_trap = "Mechanical name mapping pow -> Math.pow. JavaScript ignores extra arguments everywhere, so nothing warns."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#pow", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/pow"]
+
+[[case]]
+id = "numbers.shift-left-31"
+title = "Left shift past 31 bits"
+input = "1 << 31"
+python = '''1 << 31'''
+python_result = "int 2147483648"
+javascript = '''1 << 31'''
+javascript_result = "number -2147483648"
+why = "JavaScript bitwise operators convert operands to signed 32-bit integers (ToInt32); Python ints have unlimited width."
+ai_trap = "Bit flags, hashes (e.g. a djb2 or FNV port) and masks above bit 30."
+severity = "high"
+contract = "real_difference"
+sources = ["https://tc39.es/ecma262/#sec-toint32", "https://docs.python.org/3/reference/expressions.html#shifting-operations"]
+
+[[case]]
+id = "numbers.or-zero-wraps"
+title = "`| 0` on a value above 32 bits"
+input = "2**32 | 0"
+python = '''2**32 | 0'''
+python_result = "int 4294967296"
+javascript = '''2**32 | 0'''
+javascript_result = "number 0"
+why = "`| 0` truncates to a signed 32-bit integer, so values outside that range wrap."
+ai_trap = "`x | 0` used as a fast 'int()' on IDs, timestamps or file sizes."
+severity = "high"
+contract = "real_difference"
+sources = ["https://tc39.es/ecma262/#sec-toint32", "https://docs.python.org/3/reference/expressions.html#binary-bitwise-operations"]
+
+[[case]]
+id = "numbers.int-of-large-float"
+title = "Truncating a large float"
+input = "3.7e10"
+python = '''int(3.7e10)'''
+python_result = "int 37000000000"
+javascript = '''3.7e10 | 0'''
+javascript_result = "number -1654705664"
+why = "int() truncates without a width limit; `| 0` wraps modulo 2**32 into the signed range."
+ai_trap = "Millisecond timestamps truncated with `| 0` become negative garbage."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#int", "https://tc39.es/ecma262/#sec-toint32"]
+
+[[case]]
+id = "numbers.invert-mask"
+title = "Bitwise NOT of a 32-bit mask"
+input = "~0xFFFFFFFF"
+python = '''~0xFFFFFFFF'''
+python_result = "int -4294967296"
+javascript = '''~0xFFFFFFFF'''
+javascript_result = "number 0"
+why = "Python's ~x is -(x+1) on an unbounded integer; JavaScript first converts x to 32 bits."
+ai_trap = "Masking code ported literally; results agree only for values inside 31 bits."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#unary-arithmetic-and-bitwise-operations", "https://tc39.es/ecma262/#sec-toint32"]
+
+[[case]]
+id = "numbers.int-truncates-toward-zero"
+title = "int() of a negative float"
+input = "-3.7"
+python = '''int(-3.7)'''
+python_result = "int -3"
+javascript = '''Math.floor(-3.7)'''
+javascript_result = "number -4"
+why = "int() truncates toward zero; Math.floor rounds down. They differ for every negative non-integer."
+ai_trap = "The mirror of the floor-division trap: translating int(x) as Math.floor(x). Faithful: Math.trunc(x)."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#int", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/floor"]
+
+[[case]]
+id = "numbers.sum-of-floats"
+title = "sum() of floats is compensated since Python 3.12"
+input = "0.1 ten times"
+python = '''sum([0.1] * 10)'''
+python_result = "float 1.0"
+javascript = '''Array(10).fill(0.1).reduce((a, b) => a + b, 0)'''
+javascript_result = "number 0.9999999999999999"
+why = "Since Python 3.12, sum() of floats uses compensated (Neumaier) summation. A plain left-to-right loop, as reduce does, accumulates rounding error."
+ai_trap = "Translating sum() as reduce: totals differ in the last digits and equality checks or rounding to cents can flip."
+severity = "medium"
+contract = "float_tolerance"
+contract_note = "A tolerance hides it, but rounding the result to cents can still differ: test the rounded value strictly."
+sources = ["https://docs.python.org/3/library/functions.html#sum", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/reduce"]
+
+[[case]]
+id = "numbers.max-of-empty"
+title = "max of an empty list"
+input = "[]"
+python = '''max([])'''
+python_result = "raises ValueError"
+javascript = '''Math.max(...[])'''
+javascript_result = "number -Infinity"
+why = "Python's max raises on an empty iterable (unless default= is given); Math.max with no arguments is -Infinity."
+ai_trap = "`max(xs)` becomes `Math.max(...xs)`: the empty case no longer fails, and very large arrays can exceed the argument limit."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#max", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/max"]
+
+[[case]]
+id = "numbers.max-with-nan"
+title = "max of a list containing NaN"
+input = "[1, NaN, 3]"
+python = '''max([1, float("nan"), 3])'''
+python_result = "int 3"
+javascript = '''Math.max(1, NaN, 3)'''
+javascript_result = "number NaN"
+why = "Python's max keeps the current item unless the next compares greater, and every comparison with NaN is False, so NaN is skipped unless it comes first. Math.max returns NaN if any argument is NaN."
+ai_trap = "The Python result even depends on the position of NaN; neither is a safe translation of the other."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#max", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/max"]
+
+[[case]]
+id = "numbers.min-of-strings"
+title = "min of numeric strings"
+input = "\"10\" and \"9\""
+python = '''min("10", "9")'''
+python_result = "str '10'"
+javascript = '''Math.min("10", "9")'''
+javascript_result = "number 9"
+why = "Python compares strings lexicographically and returns the string; Math.min converts its arguments to numbers."
+ai_trap = "Values read from a form or CSV are strings; the two programs pick different 'minimums' and return different types."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#min", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/min"]
+
+[[case]]
+id = "numbers.nan-membership-identity"
+title = "Membership test for the same NaN object"
+input = "x = NaN; x in [x]"
+python = '''
+x = float("nan")
+result = x in [x]
+'''
+python_result = "bool True"
+javascript = '''
+const x = NaN;
+result = [x].indexOf(x) !== -1;
+'''
+javascript_result = "boolean false"
+why = "Python's `in` checks identity before equality, so the same NaN object is found. indexOf uses strict equality, and NaN !== NaN. (includes() uses SameValueZero and would find it.)"
+ai_trap = "Choosing indexOf or includes as if they were the same; and assuming Python `in` follows == for floats."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#membership-test-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/indexOf"]
+
+[[case]]
+id = "numbers.isinstance-int-whole-float"
+title = "'Is it an integer?' for 5.0"
+input = "5.0"
+python = '''isinstance(5.0, int)'''
+python_result = "bool False"
+javascript = '''Number.isInteger(5.0)'''
+javascript_result = "boolean true"
+why = "Python checks the type, and 5.0 is a float. JavaScript can only check the value."
+ai_trap = "Type-based validation (reject floats) becomes value-based: 5.0 from JSON is accepted in JavaScript and rejected in Python."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#isinstance", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/isInteger"]
+
+[[case]]
+id = "numbers.int-of-infinity"
+title = "Converting infinity to an integer"
+input = "inf"
+python = '''int(float("inf"))'''
+python_result = "raises OverflowError"
+javascript = '''Math.trunc(Infinity)'''
+javascript_result = "number Infinity"
+why = "A Python int cannot be infinite; JavaScript has no separate integer type to convert to."
+ai_trap = "Error paths that caught OverflowError vanish."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#int", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/trunc"]
+
+[[case]]
+id = "numbers.int-of-nan"
+title = "Converting NaN to an integer"
+input = "nan"
+python = '''int(float("nan"))'''
+python_result = "raises ValueError"
+javascript = '''Math.trunc(NaN)'''
+javascript_result = "number NaN"
+why = "Python refuses; JavaScript propagates NaN."
+ai_trap = "A failed parse upstream (NaN in JavaScript, an exception in Python) travels further in the translation."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#int", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/trunc"]
+
+[[case]]
+id = "numbers.float-power-overflow"
+title = "Float power that overflows"
+input = "10.0 ** 400"
+python = '''10.0 ** 400'''
+python_result = "raises OverflowError"
+javascript = '''10 ** 400'''
+javascript_result = "number Infinity"
+why = "Python raises OverflowError for float ** that overflows (but returns inf for * that overflows). JavaScript always returns Infinity."
+ai_trap = "Growth and compound-interest formulas: Python stops with an error, the port prints Infinity."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/exceptions.html#OverflowError", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Exponentiation"]
+
+[[case]]
+id = "numbers.float-multiply-overflow"
+title = "Float multiplication that overflows"
+input = "1e308 * 10"
+python = '''1e308 * 10'''
+python_result = "float inf"
+javascript = '''1e308 * 10'''
+javascript_result = "number Infinity"
+why = "Here both follow IEEE-754 and agree: the Python rule differs by operator (* gives inf, ** and math.exp raise)."
+ai_trap = "Not a translation difference; listed so a verifier's test generator knows which operators raise in Python."
+severity = "low"
+contract = "text_form_ignored"
+contract_note = "The values are the same; only how each language prints or names them differs, so a value comparison (omnic verify) reports nothing."
+sources = ["https://docs.python.org/3/library/exceptions.html#OverflowError", "https://tc39.es/ecma262/#sec-numeric-types-number-multiply"]
+
+[[case]]
+id = "numbers.exp-overflow"
+title = "math.exp overflow"
+input = "exp(1000)"
+python = '''
+import math
+result = math.exp(1000)
+'''
+python_result = "raises OverflowError"
+javascript = '''Math.exp(1000)'''
+javascript_result = "number Infinity"
+why = "Python's math functions raise on range errors; JavaScript's Math returns Infinity."
+ai_trap = "Softmax and sigmoid ports: Python fails loudly, JavaScript returns NaN after Infinity / Infinity."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/math.html#math.exp", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/exp"]
+
+[[case]]
+id = "numbers.sqrt-of-negative"
+title = "Square root of a negative number"
+input = "-1"
+python = '''
+import math
+result = math.sqrt(-1)
+'''
+python_result = "raises ValueError"
+javascript = '''Math.sqrt(-1)'''
+javascript_result = "number NaN"
+why = "Python's math domain errors raise ValueError; JavaScript returns NaN."
+ai_trap = "Distance or variance code with a tiny negative from rounding: Python crashes, JavaScript yields NaN silently."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/math.html#math.sqrt", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/sqrt"]
+
+[[case]]
+id = "numbers.chained-comparison"
+title = "Chained comparison"
+input = "1 < 3 < 2"
+python = '''1 < 3 < 2'''
+python_result = "bool False"
+javascript = '''1 < 3 < 2'''
+javascript_result = "boolean true"
+why = "Python reads a < b < c as a < b and b < c. JavaScript evaluates (1 < 3) first, giving true, then true < 2 converts true to 1."
+ai_trap = "Range checks like `lo <= x <= hi` copied verbatim: valid JavaScript, always nearly true."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#comparisons", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Less_than"]
+
+[[case]]
+id = "numbers.hex-of-negative"
+title = "Hexadecimal text of a negative number"
+input = "-255"
+python = '''hex(-255)'''
+python_result = "str '-0xff'"
+javascript = '''(-255).toString(16)'''
+javascript_result = "string '-ff'"
+why = "hex() adds the 0x prefix; toString(16) does not. Both keep a minus sign rather than two's complement."
+ai_trap = "Code that strips '0x' with `[2:]` breaks on negatives in Python; the JavaScript port has no prefix to strip."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#hex", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/toString"]
+
+[[case]]
+id = "numbers.bigint-from-number"
+title = "BigInt made from a number literal"
+input = "BigInt(9007199254740993)"
+python = '''int("9007199254740993")'''
+python_result = "int 9007199254740993"
+javascript = '''BigInt(9007199254740993)'''
+javascript_result = "bigint 9007199254740992n"
+why = "The literal is rounded to a double before BigInt sees it. BigInt('9007199254740993') or 9007199254740993n is exact."
+ai_trap = "Wrapping an already-rounded number in BigInt() and believing it is exact."
+severity = "high"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/BigInt/BigInt", "https://docs.python.org/3/library/functions.html#int"]
+
+[[case]]
+id = "numbers.bigint-negative-power"
+title = "BigInt to a negative power"
+input = "2n ** -1n"
+python = '''2 ** -1'''
+python_result = "float 0.5"
+javascript = '''2n ** -1n'''
+javascript_result = "throws RangeError"
+why = "Python's ** with a negative exponent returns a float; BigInt exponentiation refuses negative exponents."
+ai_trap = "Generic power code switched to BigInt."
+severity = "low"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/reference/expressions.html#the-power-operator", "https://tc39.es/ecma262/#sec-numeric-types-bigint-exponentiate"]
+
+[[case]]
+id = "numbers.huge-int-true-division"
+title = "Dividing two huge integers"
+input = "10**400 / 10**400"
+python = '''10**400 / 10**400'''
+python_result = "float 1.0"
+javascript = '''10**400 / 10**400'''
+javascript_result = "number NaN"
+why = "Python divides the exact integers and rounds once; in JavaScript both sides are already Infinity, and Infinity / Infinity is NaN."
+ai_trap = "Ratios of big counts (probabilities, combinatorics)."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/reference/expressions.html#binary-arithmetic-operations", "https://tc39.es/ecma262/#sec-numeric-types-number-divide"]
+
+[[case]]
+id = "numbers.float-floor-division"
+title = "Floor division of floats"
+input = "1.0 // 0.1"
+python = '''1.0 // 0.1'''
+python_result = "float 9.0"
+javascript = '''Math.floor(1 / 0.1)'''
+javascript_result = "number 10"
+why = "0.1 is slightly above one tenth, so the exact quotient is just below 10 and Python's // (computed from the exact remainder) gives 9.0. 1 / 0.1 rounds to exactly 10 before Math.floor sees it."
+ai_trap = "Even the 'correct' translation of // as Math.floor(a / b) differs for floats."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/reference/expressions.html#binary-arithmetic-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/floor"]
+
+[[case]]
+id = "numbers.ieee-remainder"
+title = "math.remainder is not %"
+input = "remainder(7, 4)"
+python = '''
+import math
+result = math.remainder(7, 4)
+'''
+python_result = "float -1.0"
+javascript = '''7 % 4'''
+javascript_result = "number 3"
+why = "math.remainder is the IEEE 754 remainder (quotient rounded to nearest); JavaScript's % truncates. Neither equals Python's %."
+ai_trap = "Mapping by name: 'remainder' -> %."
+severity = "low"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/math.html#math.remainder", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Remainder"]
+
+[[case]]
+id = "numbers.zero-to-negative-power"
+title = "Zero to a negative power"
+input = "0 ** -1"
+python = '''0 ** -1'''
+python_result = "raises ZeroDivisionError"
+javascript = '''0 ** -1'''
+javascript_result = "number Infinity"
+why = "Python treats this as division by zero; IEEE pow returns Infinity."
+ai_trap = "Inverse-distance and scoring formulas."
+severity = "low"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/reference/expressions.html#the-power-operator", "https://tc39.es/ecma262/#sec-numeric-types-number-exponentiate"]
+
+[[case]]
+id = "numbers.one-to-nan-power"
+title = "One to the power NaN"
+input = "1 ** nan"
+python = '''1 ** float("nan")'''
+python_result = "float 1.0"
+javascript = '''1 ** NaN'''
+javascript_result = "number NaN"
+why = "Python follows C99 pow (1 to any power is 1); ECMAScript specifies NaN for a NaN exponent."
+ai_trap = "NaN suddenly appears (or disappears) in power-based formulas."
+severity = "low"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/math.html#math.pow", "https://tc39.es/ecma262/#sec-numeric-types-number-exponentiate"]
+
+[[case]]
+id = "numbers.modular-inverse"
+title = "pow with exponent -1 and a modulus"
+input = "pow(3, -1, 7)"
+python = '''pow(3, -1, 7)'''
+python_result = "int 5"
+javascript = '''3 ** -1 % 7'''
+javascript_result = "number 0.3333333333333333"
+why = "Since Python 3.8 pow(base, -1, mod) computes the modular inverse. A literal translation computes a fraction."
+ai_trap = "Crypto and hashing code."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/functions.html#pow", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Exponentiation"]
+
+[[case]]
+id = "numbers.unary-minus-power"
+title = "A negative literal raised to a power"
+input = "-2**2"
+python = '''-2**2'''
+python_result = "int -4"
+javascript = '''-2**2'''
+javascript_result = "throws SyntaxError"
+why = "Python binds ** tighter than unary minus, giving -(2**2). JavaScript forbids a unary operator directly before ** because the reading is ambiguous."
+ai_trap = "A loud error, but the 'fix' (-2)**2 gives 4, not -4."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/reference/expressions.html#the-power-operator", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Exponentiation#usage_with_unary_operators"]
+
+[[case]]
+id = "numbers.fsum-overflow"
+title = "math.fsum that overflows"
+input = "fsum([1e308, 1e308])"
+python = '''
+import math
+result = math.fsum([1e308, 1e308])
+'''
+python_result = "raises OverflowError"
+javascript = '''[1e308, 1e308].reduce((a, b) => a + b, 0)'''
+javascript_result = "number Infinity"
+why = "fsum detects the intermediate overflow and raises; plain addition returns Infinity."
+ai_trap = "fsum -> reduce loses both the accuracy and the error."
+severity = "low"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/math.html#math.fsum", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/reduce"]
+
+[[case]]
+id = "numbers.negative-shift"
+title = "Shift by a negative count"
+input = "1 << -1"
+python = '''1 << -1'''
+python_result = "raises ValueError"
+javascript = '''1 << -1'''
+javascript_result = "number -2147483648"
+why = "JavaScript uses only the low 5 bits of the shift count (-1 & 31 = 31); Python refuses negative shift counts."
+ai_trap = "Computed shift amounts."
+severity = "low"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/reference/expressions.html#shifting-operations", "https://tc39.es/ecma262/#sec-numeric-types-number-leftShift"]
+
+[[case]]
+id = "numbers.bitwise-on-float"
+title = "Bitwise AND on a float"
+input = "3.5 & 1"
+python = '''3.5 & 1'''
+python_result = "raises TypeError"
+javascript = '''3.5 & 1'''
+javascript_result = "number 1"
+why = "JavaScript truncates the operand to a 32-bit integer; Python's bitwise operators reject floats."
+ai_trap = "Odd/even tests with `x & 1` on values that are sometimes fractional."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/reference/expressions.html#binary-bitwise-operations", "https://tc39.es/ecma262/#sec-toint32"]
+
+[[case]]
+id = "numbers.imul-wraps"
+title = "32-bit multiplication with Math.imul"
+input = "65536 * 65536"
+python = '''65536 * 65536'''
+python_result = "int 4294967296"
+javascript = '''Math.imul(65536, 65536)'''
+javascript_result = "number 0"
+why = "Math.imul multiplies modulo 2**32. A port of a hash function must wrap exactly where the Python code masked with & 0xFFFFFFFF, and nowhere else."
+ai_trap = "Hash ports (FNV, murmur): adding imul where Python had no mask, or plain * where Python masked (plain * loses precision above 2**53)."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/stdtypes.html#numeric-types-int-float-complex", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/imul"]
+
+[[case]]
+id = "numbers.byte-out-of-range"
+title = "A byte value of 256"
+input = "[256]"
+python = '''bytes([256])'''
+python_result = "raises ValueError"
+javascript = '''new Uint8Array([256])[0]'''
+javascript_result = "number 0"
+why = "Typed arrays wrap values modulo 2**8; bytes() requires 0-255."
+ai_trap = "Checksums and binary encoders ported to Uint8Array silently wrap."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/stdtypes.html#bytes", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/TypedArray#value_encoding_and_normalization"]
+
+[[case]]
+id = "numbers.float32-storage"
+title = "Storing an integer in a Float32Array"
+input = "16777217"
+python = '''float(16777217)'''
+python_result = "float 16777217.0"
+javascript = '''new Float32Array([16777217])[0]'''
+javascript_result = "number 16777216"
+why = "A Float32Array rounds to single precision (24 bits); Python floats are double precision. (numpy.float32 would match JavaScript.)"
+ai_trap = "Ports of numpy code that choose a typed array for speed."
+severity = "low"
+contract = "float_tolerance"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/stdtypes.html#numeric-types-int-float-complex", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Float32Array"]
+
+[[case]]
+id = "numbers.nan-in-set"
+title = "Two NaN values in a set"
+input = "{nan, nan}"
+python = '''len({float("nan"), float("nan")})'''
+python_result = "int 2"
+javascript = '''new Set([NaN, NaN]).size'''
+javascript_result = "number 1"
+why = "Python sets compare by identity then equality, and two distinct NaN objects are never equal. Set uses SameValueZero, where NaN equals NaN."
+ai_trap = "Counting distinct values in data with missing measurements."
+severity = "low"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/reference/expressions.html#value-comparisons", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Set#value_equality"]
+
+[[case]]
+id = "numbers.min-of-signed-zeros"
+title = "min of 0.0 and -0.0"
+input = "min(0.0, -0.0)"
+python = '''min(0.0, -0.0)'''
+python_result = "float 0.0"
+javascript = '''Math.min(0, -0)'''
+javascript_result = "number -0"
+why = "Python's min keeps the first of equal values; Math.min treats -0 as smaller than +0."
+ai_trap = "Clamping code that later divides or formats the result."
+severity = "low"
+contract = "negative_zero_equal"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/functions.html#min", "https://tc39.es/ecma262/#sec-math.min"]
+
+[[case]]
+id = "numbers.seeded-random"
+title = "A seeded random number generator"
+input = "seed 1"
+python = '''
+import random
+result = random.Random(1).random()
+'''
+python_result = "float 0.13436424411240122"
+javascript = '''Math.seed(1)'''
+javascript_result = "throws TypeError"
+why = "Python's Mersenne Twister is seedable and reproducible across platforms; Math.random cannot be seeded, and no library reproduces Python's sequence by default."
+ai_trap = "random.seed(...) dropped in translation: tests and simulations stop being reproducible, and never match Python's numbers."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/random.html#random.seed", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/random"]

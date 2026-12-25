@@ -1,0 +1,409 @@
+title = "Regular expressions"
+intro = """
+Python's `re` and JavaScript's `RegExp` share most syntax but not its meaning. For `str`
+patterns Python's `\\d`, `\\w` and `\\s` are Unicode-aware; JavaScript's `\\d` and `\\w` are ASCII
+even with the `u` flag. `$` also matches before a final newline in Python. The APIs differ more:
+`re.match` anchors at the start, `re.findall` returns groups, a global JavaScript regex keeps
+state in `lastIndex`, and the two replacement syntaxes (`\\1` and `$1`) are not interchangeable.
+"""
+
+[[case]]
+id = "regex.digit-class-unicode"
+title = "\\d on non-ASCII digits"
+input = "\"4\\u0663\""
+python = '''
+import re
+result = re.findall(r"\d", "4\u0663")
+'''
+python_result = "list ['4', '\\u0663']"
+javascript = '''"4\u0663".match(/\d/g)'''
+javascript_result = "object [ '4' ]"
+why = "In Python, \\d in a str pattern matches any Unicode decimal digit unless re.ASCII is set; in JavaScript \\d is always [0-9]."
+ai_trap = "Copying the pattern verbatim; the faithful pattern is \\p{Nd} with the u flag (or re.ASCII on the Python side)."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/re.html#regular-expression-syntax", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_expressions/Character_classes"]
+
+[[case]]
+id = "regex.word-class-unicode"
+title = "\\w on accented letters"
+input = "\"caf\u00e9\""
+python = '''
+import re
+result = re.findall(r"\w+", "caf\u00e9")
+'''
+python_result = "list ['caf\\xe9']"
+javascript = '''"caf\u00e9".match(/\w+/g)'''
+javascript_result = "object [ 'caf' ]"
+why = "Python's \\w matches Unicode letters and digits; JavaScript's \\w is [A-Za-z0-9_], even with the u flag."
+ai_trap = "Tokenizers, slug generators and word counts drop or split non-English words."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/re.html#regular-expression-syntax", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_expressions/Character_classes"]
+
+[[case]]
+id = "regex.dollar-before-newline"
+title = "$ and a trailing newline"
+input = "\"123\\n\" against ^\\d+$"
+python = '''
+import re
+result = bool(re.search(r"^\d+$", "123\n"))
+'''
+python_result = "bool True"
+javascript = '''/^\d+$/.test("123\n")'''
+javascript_result = "boolean false"
+why = "Python's $ matches at the end and also just before a newline at the end. JavaScript's $ (without m) matches only at the end. Python's \\Z or re.fullmatch is strict."
+ai_trap = "Validation: Python accepts '123\\n' (often a security bug); the port rejects it. Both directions break tests."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/re.html#regular-expression-syntax", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Regular_expressions/Input_boundary_assertion"]
+
+[[case]]
+id = "regex.match-anchors-start"
+title = "re.match translated as test()"
+input = "\"a1\" against \\d+"
+python = '''
+import re
+result = bool(re.match(r"\d+", "a1"))
+'''
+python_result = "bool False"
+javascript = '''/\d+/.test("a1")'''
+javascript_result = "boolean true"
+why = "re.match only matches at the start of the string; RegExp.test searches anywhere (like re.search)."
+ai_trap = "re.match -> .test() without adding ^."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/re.html#re.match", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/test"]
+
+[[case]]
+id = "regex.global-lastindex"
+title = "Reusing a global regex"
+input = "the same pattern tested twice on \"a\""
+python = '''
+import re
+pattern = re.compile("a")
+result = [bool(pattern.search("a")), bool(pattern.search("a"))]
+'''
+python_result = "list [True, True]"
+javascript = '''
+const pattern = /a/g;
+result = [pattern.test("a"), pattern.test("a")];
+'''
+javascript_result = "object [ true, false ]"
+why = "A regex with the g (or y) flag stores lastIndex after a match and starts the next test there. Compiled Python patterns have no state."
+ai_trap = "Translating re.compile(...) at module level as a /.../g constant: every other call fails."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/re.html#re.compile", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/lastIndex"]
+
+[[case]]
+id = "regex.backreference-syntax"
+title = "Group reference in the replacement"
+input = "\"hi\" -> \"<\\\\1>\""
+python = '''
+import re
+result = re.sub(r"(\w+)", r"<\1>", "hi")
+'''
+python_result = "str '<hi>'"
+javascript = '''"hi".replace(/(\w+)/, "<\\1>")'''
+javascript_result = "string '<\\\\1>'"
+why = "Python's replacement syntax is \\1 or \\g<1>; JavaScript's is $1, and \\1 is inserted literally."
+ai_trap = "Copying the replacement string unchanged."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/re.html#re.sub", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/replace#specifying_a_string_as_the_replacement"]
+
+[[case]]
+id = "regex.sub-replaces-all"
+title = "re.sub translated as replace with a regex"
+input = "\"aaa\", a -> b"
+python = '''
+import re
+result = re.sub("a", "b", "aaa")
+'''
+python_result = "str 'bbb'"
+javascript = '''"aaa".replace(/a/, "b")'''
+javascript_result = "string 'baa'"
+why = "re.sub replaces every match by default (count=0); replace() with a non-global regex replaces the first."
+ai_trap = "Forgetting the g flag."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/re.html#re.sub", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/replace"]
+
+[[case]]
+id = "regex.findall-returns-groups"
+title = "findall with a capture group"
+input = "\"a1a2\" against a(\\d)"
+python = '''
+import re
+result = re.findall(r"a(\d)", "a1a2")
+'''
+python_result = "list ['1', '2']"
+javascript = '''"a1a2".match(/a(\d)/g)'''
+javascript_result = "object [ 'a1', 'a2' ]"
+why = "findall returns the groups when the pattern has any (a tuple per match for several); match with g returns whole matches and drops groups."
+ai_trap = "Use [...s.matchAll(re)].map(m => m[1])."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/re.html#re.findall", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/match"]
+
+[[case]]
+id = "regex.no-matches-is-null"
+title = "No matches"
+input = "\"abc\" against x"
+python = '''
+import re
+result = re.findall("x", "abc")
+'''
+python_result = "list []"
+javascript = '''"abc".match(/x/g)'''
+javascript_result = "object null"
+why = "findall returns an empty list; match returns null, so `.length` or a loop over it throws."
+ai_trap = "`len(re.findall(...))` -> `s.match(re).length`: TypeError on no match."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/re.html#re.findall", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/match"]
+
+[[case]]
+id = "regex.dot-carriage-return"
+title = "Does . match a carriage return?"
+input = "\"a\\rb\" against a.b"
+python = '''
+import re
+result = bool(re.search("a.b", "a\rb"))
+'''
+python_result = "bool True"
+javascript = '''/a.b/.test("a\rb")'''
+javascript_result = "boolean false"
+why = "Python's . excludes only \\n; JavaScript's . excludes all line terminators: \\n, \\r, U+2028 and U+2029."
+ai_trap = "Windows line endings and pasted text with U+2028."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/re.html#regular-expression-syntax", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Regular_expressions/Wildcard"]
+
+[[case]]
+id = "regex.dot-astral"
+title = "Does . match one emoji?"
+input = "\"\U0001F600\" against ^.$"
+python = '''
+import re
+result = bool(re.fullmatch(".", "\U0001F600"))
+'''
+python_result = "bool True"
+javascript = '''/^.$/.test("\u{1F600}")'''
+javascript_result = "boolean false"
+why = "Without the u flag a JavaScript regex works on UTF-16 code units, so an emoji is two characters."
+ai_trap = "Always add the u (or v) flag when translating Python patterns."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/re.html#regular-expression-syntax", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/unicode"]
+
+[[case]]
+id = "regex.end-of-string-escape"
+title = "\\Z in JavaScript"
+input = "\"a\" against a\\Z"
+python = '''
+import re
+result = bool(re.search(r"a\Z", "a"))
+'''
+python_result = "bool True"
+javascript = '''/a\Z/.test("a")'''
+javascript_result = "boolean false"
+why = "Python's \\A and \\Z are string anchors. JavaScript has no such escapes; without the u flag \\Z is an identity escape for the letter Z, so the pattern looks for 'aZ'."
+ai_trap = "Copying the pattern: valid JavaScript, silently different. With the u flag it is a SyntaxError."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/re.html#regular-expression-syntax", "https://tc39.es/ecma262/#prod-annexB-IdentityEscape"]
+
+[[case]]
+id = "regex.backreference-unmatched-group"
+title = "Backreference to a group that did not take part"
+input = "\"b\" against ^(a)?\\1b"
+python = '''
+import re
+result = bool(re.match(r"(a)?\1b", "b"))
+'''
+python_result = "bool False"
+javascript = '''/^(a)?\1b/.test("b")'''
+javascript_result = "boolean true"
+why = "In Python a backreference to a group that did not match fails the match; in JavaScript it matches the empty string."
+ai_trap = "Rare, but invisible: both patterns compile and run."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/re.html#regular-expression-syntax", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Regular_expressions/Backreference"]
+
+[[case]]
+id = "regex.split-empty-matches"
+title = "Splitting on a pattern that can match nothing"
+input = "\"ab\" split on x*"
+python = '''
+import re
+result = re.split("x*", "ab")
+'''
+python_result = "list ['', 'a', 'b', '']"
+javascript = '''"ab".split(/x*/)'''
+javascript_result = "object [ 'a', 'b' ]"
+why = "Since Python 3.7 re.split splits on empty matches, including at both ends; JavaScript's split skips the empty match at the start and end."
+ai_trap = "Patterns with * or ? used as separators."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/re.html#re.split", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/split"]
+
+[[case]]
+id = "regex.named-group-syntax"
+title = "Python's named group syntax"
+input = "(?P<year>\\d+)"
+python = '''
+import re
+result = re.search(r"(?P<year>\d+)", "in 2024").group("year")
+'''
+python_result = "str '2024'"
+javascript = '''"in 2024".match(/(?P<year>\d+)/).groups.year'''
+javascript_result = "throws SyntaxError"
+why = "JavaScript spells named groups (?<name>...); (?P<name>...) is invalid."
+ai_trap = "A loud failure, but only when the code path runs; patterns built at run time fail late."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/re.html#regular-expression-syntax", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Regular_expressions/Named_capturing_group"]
+
+[[case]]
+id = "regex.ignorecase-kelvin"
+title = "Case-insensitive match of the Kelvin sign"
+input = "\"\\u212a\" against k with ignore case"
+python = '''
+import re
+result = bool(re.fullmatch("k", "\u212a", re.IGNORECASE))
+'''
+python_result = "bool True"
+javascript = '''/^k$/i.test("\u212a")'''
+javascript_result = "boolean false"
+why = "Python's IGNORECASE uses Unicode case folding for str patterns, where K (Kelvin) folds to k. JavaScript's i flag without u compares upper-case forms, and the Kelvin sign's upper case is itself."
+ai_trap = "Add the u flag to get Unicode case folding."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/re.html#re.IGNORECASE", "https://tc39.es/ecma262/#sec-runtime-semantics-canonicalize-ch"]
+
+[[case]]
+id = "regex.escape-output"
+title = "Escaping text for a pattern"
+input = "\"a-b\""
+python = '''
+import re
+result = re.escape("a-b")
+'''
+python_result = "str 'a\\\\-b'"
+javascript = '''RegExp.escape("a-b")'''
+javascript_result = "string '\\\\x61\\\\x2db'"
+why = "Both results are valid patterns for the same text, but the escaped strings differ: RegExp.escape (ES2025) escapes a leading letter or digit, and punctuators such as '-' and ',', as \\xNN (syntax characters such as '.' get a backslash), so the result is safe in any position; re.escape uses backslashes only."
+ai_trap = "Comparing or storing escaped patterns as text."
+severity = "low"
+contract = "real_difference"
+contract_note = "The outputs are text, and the texts differ, so this is a real difference in what the program produces. If only a machine reads the text, compare the parsed values instead."
+sources = ["https://docs.python.org/3/library/re.html#re.escape", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/escape"]
+
+[[case]]
+id = "regex.inline-global-flag"
+title = "Inline ignore-case flag at the start"
+input = "(?i)abc"
+python = '''
+import re
+result = bool(re.search("(?i)abc", "ABC"))
+'''
+python_result = "bool True"
+javascript = '''new RegExp("(?i)abc").test("ABC")'''
+javascript_result = "throws SyntaxError"
+why = "JavaScript (ES2025) supports scoped modifiers (?i:...) but not a global (?i) prefix."
+ai_trap = "Patterns stored in configuration and shared by both sides."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/re.html#regular-expression-syntax", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Regular_expressions/Modifier"]
+
+[[case]]
+id = "regex.fullmatch-alternation"
+title = "fullmatch translated as ^...$ around an alternation"
+input = "\"ax\" against a|b"
+python = '''
+import re
+result = bool(re.fullmatch("a|b", "ax"))
+'''
+python_result = "bool False"
+javascript = '''/^a|b$/.test("ax")'''
+javascript_result = "boolean true"
+why = "fullmatch applies to the whole pattern. In /^a|b$/ the anchors bind to the alternatives: (^a)|(b$), so any text starting with a matches. Write /^(?:a|b)$/."
+ai_trap = "Wrapping a pattern in ^...$ without a group is the most common fullmatch translation."
+severity = "high"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/re.html#re.fullmatch", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Regular_expressions/Disjunction"]
+
+[[case]]
+id = "regex.variable-lookbehind"
+title = "Lookbehind of variable width"
+input = "(?<=a+)b on \"aab\""
+python = '''
+import re
+result = bool(re.search("(?<=a+)b", "aab"))
+'''
+python_result = "raises PatternError"
+javascript = '''/(?<=a+)b/.test("aab")'''
+javascript_result = "boolean true"
+why = "Python's re requires fixed-width lookbehind (the error class is re.PatternError since 3.13); JavaScript allows any lookbehind."
+ai_trap = "Patterns written for JavaScript fail when ported to Python, and Python ports may have simplified them."
+severity = "low"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/re.html#regular-expression-syntax", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Regular_expressions/Lookbehind_assertion"]
+
+[[case]]
+id = "regex.split-unmatched-group"
+title = "split with a group that did not match"
+input = "\"a;b\" split on (,)|;"
+python = '''
+import re
+result = re.split("(,)|;", "a;b")
+'''
+python_result = "list ['a', None, 'b']"
+javascript = '''"a;b".split(/(,)|;/)'''
+javascript_result = "object [ 'a', undefined, 'b' ]"
+why = "Both include captured groups in the result; a group that did not take part is None in Python and undefined in JavaScript."
+ai_trap = "Behaviour matches; a comparator must decide whether None equals undefined."
+severity = "low"
+contract = "null_undefined_equal"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/re.html#re.split", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/split"]
+
+[[case]]
+id = "regex.ignorecase-dotted-i"
+title = "Case-insensitive [a-z] and a dotted capital I"
+input = "\"\\u0130\" against [a-z]"
+python = '''
+import re
+result = bool(re.match("[a-z]", "\u0130", re.IGNORECASE))
+'''
+python_result = "bool True"
+javascript = '''/[a-z]/iu.test("\u0130")'''
+javascript_result = "boolean false"
+why = "Python's IGNORECASE also tries the lower case of \u0130, which starts with i; JavaScript's u-mode simple case folding has no fold from \u0130 to i."
+ai_trap = "Turkish text and case-insensitive validation."
+severity = "low"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/re.html#re.IGNORECASE", "https://tc39.es/ecma262/#sec-runtime-semantics-canonicalize-ch"]
+
+[[case]]
+id = "regex.empty-match-positions"
+title = "Positions of empty matches around an emoji"
+input = "every empty match in \"\U0001F600\""
+python = '''
+import re
+result = [m.start() for m in re.finditer("", "\U0001F600")]
+'''
+python_result = "list [0, 1]"
+javascript = '''[..."\u{1F600}".matchAll(/(?:)/g)].map(m => m.index)'''
+javascript_result = "object [ 0, 1, 2 ]"
+why = "Without the u flag, a global JavaScript regex advances by code units, so it also matches between the two halves of the surrogate pair."
+ai_trap = "Tokenizers and highlighters that insert text at match positions split emoji."
+severity = "low"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/re.html#re.finditer", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/unicode"]

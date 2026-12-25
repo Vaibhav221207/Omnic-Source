@@ -1,0 +1,318 @@
+{
+  "name": "omnic-studio",
+  "displayName": "Omnic Studio",
+  "description": "Edit, inspect, and run .poly programs that mix Python, JavaScript, C, HTML, and CSS.",
+  "version": "0.8.0",
+  "publisher": "omnic-local",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Vaibhav221207/Omnic-Source.git",
+    "directory": "studio"
+  },
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Other"
+  ],
+  "keywords": [
+    "omnic",
+    "poly",
+    "polyglot",
+    "python",
+    "javascript"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Running .poly programs is disabled in untrusted workspaces. Inspection still works; it reads the file with the omnic command and never executes its code.",
+      "restrictedConfigurations": [
+        "omnic.command",
+        "omnic.python",
+        "omnic.run.extraArguments"
+      ]
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "poly",
+        "aliases": [
+          "Omnic Poly",
+          "poly"
+        ],
+        "extensions": [
+          ".poly"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "poly",
+        "scopeName": "source.poly",
+        "path": "./syntaxes/poly.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.python": "python",
+          "meta.embedded.block.javascript": "javascript",
+          "meta.embedded.block.c": "c",
+          "meta.embedded.block.html": "html",
+          "meta.embedded.block.css": "css"
+        }
+      }
+    ],
+    "snippets": [
+      {
+        "language": "poly",
+        "path": "./snippets/poly.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "omnic.run",
+        "title": "Run Program",
+        "category": "Omnic",
+        "icon": "$(play)"
+      },
+      {
+        "command": "omnic.stop",
+        "title": "Stop Running Program",
+        "category": "Omnic",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "omnic.inspect",
+        "title": "Inspect Language Choices",
+        "category": "Omnic",
+        "icon": "$(search)"
+      },
+      {
+        "command": "omnic.doctor",
+        "title": "Check Runtimes",
+        "category": "Omnic"
+      },
+      {
+        "command": "omnic.showOutput",
+        "title": "Show Output",
+        "category": "Omnic"
+      },
+      {
+        "command": "omnic.openSetupGuide",
+        "title": "Open Setup Guide",
+        "category": "Omnic"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "omnic.run",
+        "key": "ctrl+alt+r",
+        "mac": "cmd+alt+r",
+        "when": "editorLangId == poly && !omnic.running"
+      },
+      {
+        "command": "omnic.stop",
+        "key": "ctrl+alt+k",
+        "mac": "cmd+alt+k",
+        "when": "omnic.running"
+      },
+      {
+        "command": "omnic.inspect",
+        "key": "ctrl+alt+i",
+        "mac": "cmd+alt+i",
+        "when": "editorLangId == poly"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "omnic.run",
+          "when": "resourceLangId == poly && !omnic.running",
+          "group": "navigation@1"
+        },
+        {
+          "command": "omnic.stop",
+          "when": "resourceLangId == poly && omnic.running",
+          "group": "navigation@1"
+        },
+        {
+          "command": "omnic.inspect",
+          "when": "resourceLangId == poly",
+          "group": "navigation@2"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "omnic.run",
+          "when": "resourceLangId == poly && !omnic.running",
+          "group": "omnic@1"
+        },
+        {
+          "command": "omnic.inspect",
+          "when": "resourceLangId == poly",
+          "group": "omnic@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "omnic.run",
+          "when": "editorLangId == poly && !omnic.running"
+        },
+        {
+          "command": "omnic.stop",
+          "when": "omnic.running"
+        },
+        {
+          "command": "omnic.inspect",
+          "when": "editorLangId == poly"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Omnic Studio",
+      "properties": {
+        "omnic.command": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Command that starts an Omnic runner you installed yourself, for example `C:\\tools\\venv\\Scripts\\python.exe -m omnic`. Leave empty to use the runner that comes with this extension."
+        },
+        "omnic.python": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Python (3.10 or newer) that starts the runner bundled with this extension, and therefore runs your Python blocks. Use this to pick a virtual environment with the packages your program needs, for example `C:\\projects\\venv\\Scripts\\python.exe`. Leave empty to use `py -3`, then `python`."
+        },
+        "omnic.inspect.trigger": {
+          "type": "string",
+          "enum": [
+            "onType",
+            "onSave",
+            "manual"
+          ],
+          "enumDescriptions": [
+            "Inspect shortly after each edit. Inspection never runs your code.",
+            "Inspect when the file is opened or saved.",
+            "Inspect only when you run the Inspect command."
+          ],
+          "default": "onType",
+          "description": "When Omnic Studio refreshes language choices and problems."
+        },
+        "omnic.predict": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Predict the language of lines that are valid in both languages from the code around them and clues inside them, so most files need no headers or tags. Predicted lines are marked with a note; add a tag if one is wrong. Turn off to be asked about every such line."
+        },
+        "omnic.showInlineLabels": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the chosen language and how it was chosen at the end of each statement's first line."
+        },
+        "omnic.run.showIn": {
+          "type": "string",
+          "enum": [
+            "terminal",
+            "output"
+          ],
+          "enumDescriptions": [
+            "Show program output in an \"Omnic\" terminal tab. Ctrl+C there stops the run.",
+            "Show program output in the Omnic output panel."
+          ],
+          "default": "terminal",
+          "description": "Where Run Program shows the output of your program."
+        },
+        "omnic.run.permissive": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Experimental. Run with `--permissive`: Omnic guesses the language of uncertain statements and warns, instead of stopping before anything runs."
+        },
+        "omnic.run.timeoutSeconds": {
+          "type": "number",
+          "default": 30,
+          "minimum": 0,
+          "description": "Time limit for each block, in seconds. Use 0 for no limit, for example when a block runs a server and never returns."
+        },
+        "omnic.run.extraArguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "machine-overridable",
+          "markdownDescription": "Extra arguments added to `omnic run`, for example `[\"--classifier-command\", \"python my_classifier.py\"]`. Automatic inspection always runs with `--offline` and ignores this setting."
+        }
+      }
+    },
+    "colors": [
+      {
+        "id": "omnic.pythonBlock",
+        "description": "Marker colour for statements that run as Python.",
+        "defaults": {
+          "dark": "#4B8BBE",
+          "light": "#306998",
+          "highContrast": "#6FB3E8",
+          "highContrastLight": "#1F4E79"
+        }
+      },
+      {
+        "id": "omnic.javascriptBlock",
+        "description": "Marker colour for statements that run as JavaScript.",
+        "defaults": {
+          "dark": "#D6BA32",
+          "light": "#8A6D00",
+          "highContrast": "#F7DF1E",
+          "highContrastLight": "#6B5500"
+        }
+      },
+      {
+        "id": "omnic.otherBlock",
+        "description": "Marker colour for statements in any other language.",
+        "defaults": {
+          "dark": "#9B8AC4",
+          "light": "#6B4FA3",
+          "highContrast": "#C5B4F0",
+          "highContrastLight": "#4B2F83"
+        }
+      },
+      {
+        "id": "omnic.unresolvedBlock",
+        "description": "Marker colour for statements whose language is not decided.",
+        "defaults": {
+          "dark": "editorError.foreground",
+          "light": "editorError.foreground",
+          "highContrast": "editorError.foreground",
+          "highContrastLight": "editorError.foreground"
+        }
+      },
+      {
+        "id": "omnic.guessedBlock",
+        "description": "Marker colour for statements whose language was guessed in permissive mode.",
+        "defaults": {
+          "dark": "editorWarning.foreground",
+          "light": "editorWarning.foreground",
+          "highContrast": "editorWarning.foreground",
+          "highContrastLight": "editorWarning.foreground"
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "watch": "tsc -w -p .",
+    "test": "npm run compile && node --test out/test/cli.test.js out/test/present.test.js out/test/manifest.test.js",
+    "bundle-runner": "node scripts/bundle-runner.js",
+    "test:vscode": "npm run compile && npm run bundle-runner && node out/test/vscode/launch.js",
+    "package": "npm run compile && npm run bundle-runner && vsce package --no-dependencies --out ../dist/"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "@types/vscode": "1.90.0",
+    "@vscode/vsce": "4.1.1",
+    "typescript": "7.0.2"
+  }
+}

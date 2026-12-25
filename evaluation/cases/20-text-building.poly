@@ -1,0 +1,4 @@
+name = "Ada"
+greeting = "Hello, " + name
+shared["greeting"] = greeting
+console.log(shared.greeting + "!");

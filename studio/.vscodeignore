@@ -1,0 +1,13 @@
+.vscode/**
+.vscode-test/**
+src/**
+out/test/**
+node_modules/**
+tsconfig.json
+package-lock.json
+**/*.map
+**/*.ts
+!runner/omnic/verify/selftest/pair.ts
+*.vsix
+**/__pycache__/**
+scripts/**

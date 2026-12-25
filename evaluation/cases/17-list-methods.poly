@@ -1,0 +1,4 @@
+shared["items"] = [3, 1, 2]
+shared["items"].sort()
+shared["items"].reverse()
+print(shared["items"])

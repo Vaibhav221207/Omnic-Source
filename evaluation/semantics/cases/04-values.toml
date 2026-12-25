@@ -1,0 +1,453 @@
+title = "Truthiness, None/null/undefined, equality and operators"
+intro = """
+Python has one 'no value' (`None`); JavaScript has two (`null`, `undefined`) plus 'property not
+present'. Empty containers are false in Python and true in JavaScript; `NaN` is the reverse.
+JavaScript operators convert types where Python raises `TypeError`, and `===` compares objects by
+identity where Python's `==` compares contents.
+"""
+
+[[case]]
+id = "values.empty-list-truthy"
+title = "Truthiness of an empty list"
+input = "[]"
+python = '''bool([])'''
+python_result = "bool False"
+javascript = '''Boolean([])'''
+javascript_result = "boolean true"
+why = "Python treats empty containers as false. Every JavaScript object, including an empty array, is truthy."
+ai_trap = "`if items:` copied as `if (items)`: the empty case takes the wrong branch. Faithful: `items.length > 0`."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#truth-value-testing", "https://developer.mozilla.org/en-US/docs/Glossary/Truthy"]
+
+[[case]]
+id = "values.empty-dict-truthy"
+title = "Truthiness of an empty dict"
+input = "{}"
+python = '''bool({})'''
+python_result = "bool False"
+javascript = '''Boolean({})'''
+javascript_result = "boolean true"
+why = "Same rule for mappings; JavaScript needs Object.keys(o).length."
+ai_trap = "`if not options:` defaults are never applied in the translation."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#truth-value-testing", "https://developer.mozilla.org/en-US/docs/Glossary/Truthy"]
+
+[[case]]
+id = "values.empty-set-truthy"
+title = "Truthiness of an empty set"
+input = "set() / new Set()"
+python = '''bool(set())'''
+python_result = "bool False"
+javascript = '''Boolean(new Set())'''
+javascript_result = "boolean true"
+why = "A Set or Map object is always truthy; check .size."
+ai_trap = "`if seen:` translated as `if (seen)`."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#truth-value-testing", "https://developer.mozilla.org/en-US/docs/Glossary/Truthy"]
+
+[[case]]
+id = "values.nan-truthy"
+title = "Truthiness of NaN"
+input = "nan"
+python = '''bool(float("nan"))'''
+python_result = "bool True"
+javascript = '''Boolean(NaN)'''
+javascript_result = "boolean false"
+why = "Python's float is false only when it equals zero; NaN is not zero. In JavaScript NaN is falsy."
+ai_trap = "`if value:` guarding a computed ratio."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#truth-value-testing", "https://developer.mozilla.org/en-US/docs/Glossary/Falsy"]
+
+[[case]]
+id = "values.or-default-with-nullish"
+title = "`x or default` translated with ??"
+input = "0"
+python = '''0 or 10'''
+python_result = "int 10"
+javascript = '''0 ?? 10'''
+javascript_result = "number 0"
+why = "Python's `or` falls back on any falsy value; `??` only on null and undefined."
+ai_trap = "Modern-style translations prefer ??; it changes results for 0, '' and False."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#boolean-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Nullish_coalescing"]
+
+[[case]]
+id = "values.or-default-with-logical-or"
+title = "`x or default` with an empty list"
+input = "[]"
+python = '''[] or ["default"]'''
+python_result = "list ['default']"
+javascript = '''[] || ["default"]'''
+javascript_result = "object []"
+why = "|| matches Python's `or` for numbers and strings but not for empty containers, which are truthy."
+ai_trap = "Neither ?? nor || is a faithful translation of `or` in general."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#boolean-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Logical_OR"]
+
+[[case]]
+id = "values.missing-key-raises"
+title = "Reading a missing key"
+input = "{}['a']"
+python = '''{}["a"]'''
+python_result = "raises KeyError"
+javascript = '''({})["a"]'''
+javascript_result = "undefined undefined"
+why = "Python raises KeyError; a missing JavaScript property reads as undefined."
+ai_trap = "Errors for malformed records disappear; undefined flows on and turns into NaN or 'undefined' later."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#dict", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/undefined"]
+
+[[case]]
+id = "values.get-missing-is-none"
+title = "dict.get of a missing key"
+input = "{}.get('a')"
+python = '''{}.get("a")'''
+python_result = "NoneType None"
+javascript = '''({}).a'''
+javascript_result = "undefined undefined"
+why = "The 'no value' result is None in Python and undefined in JavaScript; a present-but-null entry is null."
+ai_trap = "Not a behaviour bug in itself; a comparator must decide whether None matches undefined."
+severity = "medium"
+contract = "null_undefined_equal"
+sources = ["https://docs.python.org/3/library/stdtypes.html#dict.get", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/undefined"]
+
+[[case]]
+id = "values.is-none-vs-strict-null"
+title = "`is None` translated as `=== null`"
+input = "a missing key"
+python = '''{}.get("a") is None'''
+python_result = "bool True"
+javascript = '''({}).a === null'''
+javascript_result = "boolean false"
+why = "A missing property is undefined, and undefined !== null. `== null` catches both."
+ai_trap = "`if x is None:` -> `if (x === null)`: the missing case slips through."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#is-not", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Strict_equality"]
+
+[[case]]
+id = "values.get-default-when-none"
+title = "dict.get with a default when the value is None"
+input = "{'a': None}.get('a', 5)"
+python = '''{"a": None}.get("a", 5)'''
+python_result = "NoneType None"
+javascript = '''({a: null}).a ?? 5'''
+javascript_result = "number 5"
+why = "get() uses the default only when the key is missing; ?? also replaces a present null."
+ai_trap = "Explicit nulls in JSON are replaced by defaults in the translation."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#dict.get", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Nullish_coalescing"]
+
+[[case]]
+id = "values.get-default-when-zero"
+title = "dict.get with a default when the value is 0"
+input = "{'a': 0}.get('a', 5)"
+python = '''{"a": 0}.get("a", 5)'''
+python_result = "int 0"
+javascript = '''({a: 0}).a || 5'''
+javascript_result = "number 5"
+why = "|| replaces every falsy value; get() only a missing key. Faithful: `'a' in o ? o.a : 5`."
+ai_trap = "Quantities of 0 become the default."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#dict.get", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Logical_OR"]
+
+[[case]]
+id = "values.attribute-of-none"
+title = "Attribute access on None translated with ?."
+input = "None.name"
+python = '''
+user = None
+result = user.name
+'''
+python_result = "raises AttributeError"
+javascript = '''
+const user = null;
+result = user?.name;
+'''
+javascript_result = "undefined undefined"
+why = "Optional chaining returns undefined instead of failing."
+ai_trap = "Adding ?. 'for safety' hides the error the Python code would raise."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/exceptions.html#AttributeError", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Optional_chaining"]
+
+[[case]]
+id = "values.loose-equality"
+title = "Loose equality between text and number"
+input = "'1' and 1"
+python = '''"1" == 1'''
+python_result = "bool False"
+javascript = '''"1" == 1'''
+javascript_result = "boolean true"
+why = "JavaScript's == converts types; Python's == never equates a str with an int."
+ai_trap = "Copying `==` verbatim. Use === (and then see the next cases)."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#value-comparisons", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Equality"]
+
+[[case]]
+id = "values.zero-string-equals-false"
+title = "'0' compared with False"
+input = "'0' and False"
+python = '''"0" == False'''
+python_result = "bool False"
+javascript = '''"0" == false'''
+javascript_result = "boolean true"
+why = "Both sides become numbers under JavaScript's ==, so '0' == false."
+ai_trap = "Flags read from query strings or environment variables."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#value-comparisons", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Equality"]
+
+[[case]]
+id = "values.true-equals-one"
+title = "True compared with 1"
+input = "True and 1"
+python = '''True == 1'''
+python_result = "bool True"
+javascript = '''true === 1'''
+javascript_result = "boolean false"
+why = "In Python bool is a subclass of int, so True == 1 (and True is a valid list index and dict key equal to 1). JavaScript booleans are not numbers."
+ai_trap = "Counting with `sum(flags)` or deduplicating keys {1, True}."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#boolean-type-bool", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Strict_equality"]
+
+[[case]]
+id = "values.list-equality"
+title = "Comparing two equal lists"
+input = "[1, 2] and [1, 2]"
+python = '''[1, 2] == [1, 2]'''
+python_result = "bool True"
+javascript = '''[1, 2] === [1, 2]'''
+javascript_result = "boolean false"
+why = "Python compares contents; JavaScript compares object identity."
+ai_trap = "Every `==` on lists, dicts, tuples or dataclasses needs a deep-equality function."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#value-comparisons", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Strict_equality"]
+
+[[case]]
+id = "values.dict-equality"
+title = "Comparing two equal dicts"
+input = "{'a': 1} and {'a': 1}"
+python = '''{"a": 1} == {"a": 1}'''
+python_result = "bool True"
+javascript = '''({a: 1}) === ({a: 1})'''
+javascript_result = "boolean false"
+why = "Same identity rule for objects."
+ai_trap = "Change detection (`if new != old:`) always fires in the translation."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#value-comparisons", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Strict_equality"]
+
+[[case]]
+id = "values.none-ordering"
+title = "Comparing None with a number"
+input = "None < 1"
+python = '''None < 1'''
+python_result = "raises TypeError"
+javascript = '''null < 1'''
+javascript_result = "boolean true"
+why = "Relational operators convert null to 0 in JavaScript; Python 3 refuses to order None."
+ai_trap = "Filters like `x < limit` silently include missing values."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#value-comparisons", "https://tc39.es/ecma262/#sec-islessthan"]
+
+[[case]]
+id = "values.undefined-arithmetic"
+title = "Arithmetic with a missing value"
+input = "undefined + 1"
+python = '''None + 1'''
+python_result = "raises TypeError"
+javascript = '''undefined + 1'''
+javascript_result = "number NaN"
+why = "undefined converts to NaN, null to 0; Python raises for None."
+ai_trap = "A missing field turns a total into NaN instead of failing."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/exceptions.html#TypeError", "https://tc39.es/ecma262/#sec-tonumber"]
+
+[[case]]
+id = "values.null-arithmetic"
+title = "Arithmetic with null"
+input = "null + 1"
+python = '''None + 1'''
+python_result = "raises TypeError"
+javascript = '''null + 1'''
+javascript_result = "number 1"
+why = "null converts to 0, so the error becomes a plausible-looking number."
+ai_trap = "Worse than NaN: the wrong result looks valid."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/exceptions.html#TypeError", "https://tc39.es/ecma262/#sec-tonumber"]
+
+[[case]]
+id = "values.string-plus-number"
+title = "Adding text and a number"
+input = "'1' + 1"
+python = '''"1" + 1'''
+python_result = "raises TypeError"
+javascript = '''"1" + 1'''
+javascript_result = "string '11'"
+why = "JavaScript's + concatenates when either side is a string."
+ai_trap = "Numbers read from inputs or JSON strings are concatenated instead of added."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/exceptions.html#TypeError", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Addition"]
+
+[[case]]
+id = "values.string-minus-number"
+title = "Subtracting a number from text"
+input = "'5' - 2"
+python = '''"5" - 2'''
+python_result = "raises TypeError"
+javascript = '''"5" - 2'''
+javascript_result = "number 3"
+why = "Every arithmetic operator except + converts strings to numbers."
+ai_trap = "Mixed with the previous case: '5' + 2 - 2 is 50."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/exceptions.html#TypeError", "https://tc39.es/ecma262/#sec-applystringornumericbinaryoperator"]
+
+[[case]]
+id = "values.list-plus-list"
+title = "Adding two lists"
+input = "[1] + [2]"
+python = '''[1] + [2]'''
+python_result = "list [1, 2]"
+javascript = '''[1] + [2]'''
+javascript_result = "string '12'"
+why = "Python concatenates lists; JavaScript converts both arrays to strings and concatenates those."
+ai_trap = "Faithful: [...a, ...b] or a.concat(b)."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#common-sequence-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Addition"]
+
+[[case]]
+id = "values.list-times-int"
+title = "Repeating a list"
+input = "[0] * 3"
+python = '''[0] * 3'''
+python_result = "list [0, 0, 0]"
+javascript = '''[0] * 3'''
+javascript_result = "number 0"
+why = "Python repeats the list; JavaScript converts [0] to '0', then to 0, and multiplies."
+ai_trap = "Faithful: Array(3).fill(0)."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#common-sequence-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Multiplication"]
+
+[[case]]
+id = "values.string-times-int"
+title = "Repeating text"
+input = "'ab' * 3"
+python = '''"ab" * 3'''
+python_result = "str 'ababab'"
+javascript = '''"ab" * 3'''
+javascript_result = "number NaN"
+why = "Python repeats the string; JavaScript tries to multiply numbers."
+ai_trap = "Faithful: 'ab'.repeat(3)."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#common-sequence-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/repeat"]
+
+[[case]]
+id = "values.in-on-string"
+title = "Substring test with `in`"
+input = "'a' in 'cat'"
+python = '''"a" in "cat"'''
+python_result = "bool True"
+javascript = '''"a" in "cat"'''
+javascript_result = "throws TypeError"
+why = "JavaScript's `in` tests whether an object has a property; it throws for a string on the right."
+ai_trap = "Faithful: 'cat'.includes('a')."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#membership-test-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/in"]
+
+[[case]]
+id = "values.list-ordering"
+title = "Ordering two lists"
+input = "[1, 10] < [1, 9]"
+python = '''[1, 10] < [1, 9]'''
+python_result = "bool False"
+javascript = '''[1, 10] < [1, 9]'''
+javascript_result = "boolean true"
+why = "Python compares lists element by element. JavaScript converts both to strings ('1,10' < '1,9') and compares those."
+ai_trap = "Version numbers held as lists: [1, 10] sorts before [1, 9] in JavaScript."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#value-comparisons", "https://tc39.es/ecma262/#sec-islessthan"]
+
+[[case]]
+id = "values.custom-equality"
+title = "Objects with a custom __eq__"
+input = "Point(1) == Point(1)"
+python = '''
+class Point:
+    def __init__(self, x):
+        self.x = x
+    def __eq__(self, other):
+        return self.x == other.x
+result = Point(1) == Point(1)
+'''
+python_result = "bool True"
+javascript = '''
+class Point {
+  constructor(x) { this.x = x; }
+  equals(other) { return this.x === other.x; }
+}
+result = new Point(1) === new Point(1);
+'''
+javascript_result = "boolean false"
+why = "JavaScript has no operator overloading; === and includes/indexOf/Set always use identity."
+ai_trap = "Translating __eq__ into an equals() method but leaving `==`, `in`, `list.index` and set membership unchanged."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/datamodel.html#object.__eq__", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Strict_equality"]
+
+[[case]]
+id = "values.assert-statement"
+title = "assert translated as console.assert"
+input = "assert False"
+python = '''
+assert 1 > 2, "impossible"
+result = "continued"
+'''
+python_result = "raises AssertionError"
+javascript = '''
+console.assert(1 > 2, "impossible");
+result = "continued";
+'''
+javascript_result = "string 'continued'"
+why = "console.assert only prints a message; it never throws. (Python's assert is removed under -O.)"
+ai_trap = "Invariants that stopped bad data in Python no longer stop anything."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/simple_stmts.html#the-assert-statement", "https://nodejs.org/api/console.html#consoleassertvalue-message"]
+
+[[case]]
+id = "values.mixed-type-ordering"
+title = "Comparing a number with text"
+input = "1 < '2'"
+python = '''1 < "2"'''
+python_result = "raises TypeError"
+javascript = '''1 < "2"'''
+javascript_result = "boolean true"
+why = "JavaScript converts the string to a number for <; Python 3 refuses to order int against str."
+ai_trap = "Threshold checks on values read from forms or CSV."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/reference/expressions.html#value-comparisons", "https://tc39.es/ecma262/#sec-islessthan"]

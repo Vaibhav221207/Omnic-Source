@@ -1,0 +1,349 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Omnic Poly",
+  "scopeName": "source.poly",
+  "comment": "Under a [python] or [javascript] header the real grammar of that language is used. Elsewhere the language is not known to a grammar, so a neutral set of rules colours what both languages share. Omnic Studio adds the chosen language as an editor decoration.",
+  "patterns": [
+    {
+      "include": "#python-region"
+    },
+    {
+      "include": "#javascript-region"
+    },
+    {
+      "include": "#c-region"
+    },
+    {
+      "include": "#html-region"
+    },
+    {
+      "include": "#css-region"
+    },
+    {
+      "include": "#auto-region"
+    },
+    {
+      "include": "#unknown-header"
+    },
+    {
+      "include": "#neutral"
+    }
+  ],
+  "repository": {
+    "python-region": {
+      "begin": "^\\s*(\\[)\\s*((?i:python|py))\\s*(\\])\\s*$",
+      "end": "(?=^\\s*\\[\\s*[A-Za-z][A-Za-z0-9_+#.\\-]*\\s*\\]\\s*$)",
+      "beginCaptures": {
+        "0": {
+          "name": "meta.header.poly"
+        },
+        "1": {
+          "name": "punctuation.definition.header.begin.poly"
+        },
+        "2": {
+          "name": "entity.name.section.language.python.poly"
+        },
+        "3": {
+          "name": "punctuation.definition.header.end.poly"
+        }
+      },
+      "contentName": "meta.embedded.block.python",
+      "patterns": [
+        {
+          "include": "source.python"
+        }
+      ]
+    },
+    "javascript-region": {
+      "begin": "^\\s*(\\[)\\s*((?i:javascript|js|node))\\s*(\\])\\s*$",
+      "end": "(?=^\\s*\\[\\s*[A-Za-z][A-Za-z0-9_+#.\\-]*\\s*\\]\\s*$)",
+      "beginCaptures": {
+        "0": {
+          "name": "meta.header.poly"
+        },
+        "1": {
+          "name": "punctuation.definition.header.begin.poly"
+        },
+        "2": {
+          "name": "entity.name.section.language.javascript.poly"
+        },
+        "3": {
+          "name": "punctuation.definition.header.end.poly"
+        }
+      },
+      "contentName": "meta.embedded.block.javascript",
+      "patterns": [
+        {
+          "include": "source.js"
+        }
+      ]
+    },
+    "c-region": {
+      "begin": "^\\s*(\\[)\\s*((?i:c))\\s*(\\])\\s*$",
+      "end": "(?=^\\s*\\[\\s*[A-Za-z][A-Za-z0-9_+#.\\-]*\\s*\\]\\s*$)",
+      "beginCaptures": {
+        "0": {
+          "name": "meta.header.poly"
+        },
+        "1": {
+          "name": "punctuation.definition.header.begin.poly"
+        },
+        "2": {
+          "name": "entity.name.section.language.c.poly"
+        },
+        "3": {
+          "name": "punctuation.definition.header.end.poly"
+        }
+      },
+      "contentName": "meta.embedded.block.c",
+      "patterns": [
+        {
+          "include": "source.c"
+        }
+      ]
+    },
+    "html-region": {
+      "begin": "^\\s*(\\[)\\s*((?i:html|htm))\\s*(\\])\\s*$",
+      "end": "(?=^\\s*\\[\\s*[A-Za-z][A-Za-z0-9_+#.\\-]*\\s*\\]\\s*$)",
+      "beginCaptures": {
+        "0": {
+          "name": "meta.header.poly"
+        },
+        "1": {
+          "name": "punctuation.definition.header.begin.poly"
+        },
+        "2": {
+          "name": "entity.name.section.language.html.poly"
+        },
+        "3": {
+          "name": "punctuation.definition.header.end.poly"
+        }
+      },
+      "contentName": "meta.embedded.block.html",
+      "patterns": [
+        {
+          "include": "text.html.basic"
+        }
+      ]
+    },
+    "css-region": {
+      "begin": "^\\s*(\\[)\\s*((?i:css))\\s*(\\])\\s*$",
+      "end": "(?=^\\s*\\[\\s*[A-Za-z][A-Za-z0-9_+#.\\-]*\\s*\\]\\s*$)",
+      "beginCaptures": {
+        "0": {
+          "name": "meta.header.poly"
+        },
+        "1": {
+          "name": "punctuation.definition.header.begin.poly"
+        },
+        "2": {
+          "name": "entity.name.section.language.css.poly"
+        },
+        "3": {
+          "name": "punctuation.definition.header.end.poly"
+        }
+      },
+      "contentName": "meta.embedded.block.css",
+      "patterns": [
+        {
+          "include": "source.css"
+        }
+      ]
+    },
+    "auto-region": {
+      "begin": "^\\s*(\\[)\\s*((?i:auto))\\s*(\\])\\s*$",
+      "end": "(?=^\\s*\\[\\s*[A-Za-z][A-Za-z0-9_+#.\\-]*\\s*\\]\\s*$)",
+      "beginCaptures": {
+        "0": {
+          "name": "meta.header.poly"
+        },
+        "1": {
+          "name": "punctuation.definition.header.begin.poly"
+        },
+        "2": {
+          "name": "entity.name.section.language.auto.poly"
+        },
+        "3": {
+          "name": "punctuation.definition.header.end.poly"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#neutral"
+        }
+      ]
+    },
+    "unknown-header": {
+      "match": "^\\s*\\[\\s*[A-Za-z][A-Za-z0-9_+#.\\-]*\\s*\\]\\s*$",
+      "name": "invalid.illegal.unknown-header.poly"
+    },
+    "neutral": {
+      "patterns": [
+        {
+          "include": "#html-line"
+        },
+        {
+          "include": "#language-tag"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#shared"
+        },
+        {
+          "include": "#constants"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#calls"
+        }
+      ]
+    },
+    "language-tag": {
+      "match": "(#|//)\\s*((?i:python|py|javascript|js|node))\\s*$",
+      "name": "keyword.other.language-tag.poly",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.tag.poly"
+        },
+        "2": {
+          "name": "entity.name.section.language.poly"
+        }
+      }
+    },
+    "comments": {
+      "patterns": [
+        {
+          "match": "#.*$",
+          "name": "comment.line.number-sign.poly"
+        },
+        {
+          "comment": "Only a line that starts with // is coloured as a comment: after code, // may be Python floor division.",
+          "match": "^\\s*//.*$",
+          "name": "comment.line.double-slash.poly"
+        },
+        {
+          "begin": "/\\*",
+          "end": "\\*/",
+          "name": "comment.block.poly"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "begin": "\"\"\"",
+          "end": "\"\"\"",
+          "name": "string.quoted.triple.double.poly",
+          "patterns": [
+            {
+              "match": "\\\\.",
+              "name": "constant.character.escape.poly"
+            }
+          ]
+        },
+        {
+          "begin": "'''",
+          "end": "'''",
+          "name": "string.quoted.triple.single.poly",
+          "patterns": [
+            {
+              "match": "\\\\.",
+              "name": "constant.character.escape.poly"
+            }
+          ]
+        },
+        {
+          "begin": "`",
+          "end": "`",
+          "name": "string.template.poly",
+          "patterns": [
+            {
+              "match": "\\\\.",
+              "name": "constant.character.escape.poly"
+            },
+            {
+              "begin": "\\$\\{",
+              "end": "\\}",
+              "name": "meta.template.expression.poly"
+            }
+          ]
+        },
+        {
+          "begin": "\"",
+          "end": "\"|$",
+          "name": "string.quoted.double.poly",
+          "patterns": [
+            {
+              "match": "\\\\.",
+              "name": "constant.character.escape.poly"
+            }
+          ]
+        },
+        {
+          "begin": "'",
+          "end": "'|$",
+          "name": "string.quoted.single.poly",
+          "patterns": [
+            {
+              "match": "\\\\.",
+              "name": "constant.character.escape.poly"
+            }
+          ]
+        }
+      ]
+    },
+    "numbers": {
+      "match": "\\b(?:0[xX][0-9a-fA-F_]+|\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)\\b",
+      "name": "constant.numeric.poly"
+    },
+    "shared": {
+      "match": "\\bshared\\b",
+      "name": "variable.language.shared.poly"
+    },
+    "constants": {
+      "match": "\\b(?:True|False|None|true|false|null|undefined|NaN|Infinity)\\b",
+      "name": "constant.language.poly"
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "match": "\\b(?:def|class|import|from|as|if|elif|else|for|while|return|try|except|finally|with|lambda|not|and|or|in|is|pass|break|continue|raise|yield|global|nonlocal|assert|del|async|await|match|case)\\b",
+          "name": "keyword.control.poly"
+        },
+        {
+          "match": "\\b(?:function|const|let|var|new|typeof|instanceof|switch|catch|throw|do|this|delete|void|extends|super|of)\\b",
+          "name": "keyword.control.poly"
+        }
+      ]
+    },
+    "calls": {
+      "match": "\\b([A-Za-z_$][A-Za-z0-9_$]*)\\s*(?=\\()",
+      "captures": {
+        "1": {
+          "name": "entity.name.function.poly"
+        }
+      }
+    },
+    "html-line": {
+      "comment": "Outside headers, a line that starts with a tag is HTML. An element left open (<script>, <style>, a comment) keeps its own highlighting until it closes.",
+      "begin": "^(?=\\s*</?[A-Za-z!])",
+      "end": "$",
+      "contentName": "meta.embedded.block.html",
+      "patterns": [
+        {
+          "include": "text.html.basic"
+        }
+      ]
+    }
+  }
+}

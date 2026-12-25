@@ -1,0 +1,4 @@
+label = "first"
+console.log("label set");
+label = "second"
+print(label)

@@ -1,0 +1,277 @@
+title = "Unicode: case, whitespace, character classes, encodings"
+intro = """
+Both languages implement the Unicode standard, but they expose different parts of it and may
+ship different versions of its tables (here Python 3.14 has Unicode 16.0, Node 24 has 17.0).
+Python's `str` methods (`isdigit`, `isalpha`, `isspace`, `casefold`) are Unicode-aware; the usual
+JavaScript replacements are ASCII regular expressions or `toLowerCase`, and `trim()` uses a
+different whitespace list from `strip()`.
+"""
+
+[[case]]
+id = "unicode.casefold-sharp-s"
+title = "Case-insensitive comparison with German sharp s"
+input = "\"Stra\u00dfe\" and \"STRASSE\""
+python = '''"Stra\u00dfe".casefold() == "STRASSE".casefold()'''
+python_result = "bool True"
+javascript = '''"Stra\u00dfe".toLowerCase() === "STRASSE".toLowerCase()'''
+javascript_result = "boolean false"
+why = "casefold() applies full Unicode case folding (\u00df -> ss); toLowerCase leaves \u00df unchanged."
+ai_trap = "casefold -> toLowerCase. Closer: localeCompare with sensitivity 'accent', or fold both sides with toUpperCase().toLowerCase()."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.casefold", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/toLowerCase"]
+
+[[case]]
+id = "unicode.casefold-ligature"
+title = "Folding a ligature"
+input = "\"\\ufb03\" (ffi ligature)"
+python = '''"\ufb03".casefold()'''
+python_result = "str 'ffi'"
+javascript = '''"\ufb03".toLowerCase()'''
+javascript_result = "string '\\ufb03'"
+why = "Case folding expands the ligature; lower-casing has nothing to change."
+ai_trap = "Search and deduplication of text copied from PDFs, which often contain ligatures."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.casefold", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/toLowerCase"]
+
+[[case]]
+id = "unicode.locale-lower-turkish"
+title = "Locale-aware lower case"
+input = "\"I\" with Turkish rules"
+python = '''"I".lower()'''
+python_result = "str 'i'"
+javascript = '''"I".toLocaleLowerCase("tr")'''
+javascript_result = "string '\\u0131'"
+why = "Python's lower() is locale-independent. toLocaleLowerCase uses language rules (Turkish dotless i); without an argument it uses the machine's locale."
+ai_trap = "Choosing toLocaleLowerCase/toLocaleUpperCase 'to be safe' makes results depend on the user's locale."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.lower", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/toLocaleLowerCase"]
+
+[[case]]
+id = "unicode.isdigit-superscript"
+title = "Is a superscript two a digit?"
+input = "\"\u00b2\""
+python = '''"\u00b2".isdigit()'''
+python_result = "bool True"
+javascript = '''/^\d+$/.test("\u00b2")'''
+javascript_result = "boolean false"
+why = "isdigit() accepts characters with a Unicode digit value, such as superscripts; \\d in JavaScript is [0-9]. (int('\u00b2') still fails in Python: isdecimal() is the stricter check.)"
+ai_trap = "isdigit -> /^\\d+$/; and isdigit is not even a safe guard for int() in Python."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.isdigit", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_expressions/Character_classes"]
+
+[[case]]
+id = "unicode.isalpha-accented"
+title = "Is an accented letter a letter?"
+input = "\"\u00e9\""
+python = '''"\u00e9".isalpha()'''
+python_result = "bool True"
+javascript = '''/^[a-zA-Z]+$/.test("\u00e9")'''
+javascript_result = "boolean false"
+why = "isalpha() accepts every Unicode letter. /^\\p{L}+$/u is the closer JavaScript check."
+ai_trap = "Name validation rejects Jos\u00e9 and Zo\u00eb in the translation."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.isalpha", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Regular_expressions/Unicode_character_class_escape"]
+
+[[case]]
+id = "unicode.split-nbsp"
+title = "split() on a no-break space"
+input = "\"a\\u00a0b\""
+python = '''"a\u00a0b".split()'''
+python_result = "list ['a', 'b']"
+javascript = '''"a\u00a0b".split(" ")'''
+javascript_result = "object [ 'a\\u00a0b' ]"
+why = "Python's whitespace includes U+00A0 (no-break space), which is common in text pasted from web pages and word processors."
+ai_trap = "Tokenizing pasted text."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.split", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/split"]
+
+[[case]]
+id = "unicode.strip-bom"
+title = "strip() and trim() on a byte-order mark"
+input = "\"\\ufeffadmin\""
+python = '''"\ufeffadmin".strip()'''
+python_result = "str '\\ufeffadmin'"
+javascript = '''"\ufeffadmin".trim()'''
+javascript_result = "string 'admin'"
+why = "ECMAScript counts U+FEFF as white space; Python's isspace() does not."
+ai_trap = "A username read from a UTF-8-with-BOM file matches 'admin' only in JavaScript."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.isspace", "https://tc39.es/ecma262/#sec-white-space"]
+
+[[case]]
+id = "unicode.strip-separators"
+title = "strip() and trim() on control separators"
+input = "\"\\x1ca\\x85\""
+python = '''"\x1ca\x85".strip()'''
+python_result = "str 'a'"
+javascript = '''"\x1ca\x85".trim()'''
+javascript_result = "string '\\x1Ca\\x85'"
+why = "Python's whitespace includes the information separators U+001C-U+001F and NEL (U+0085); ECMAScript's does not."
+ai_trap = "Data from mainframes or legacy exports."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.isspace", "https://tc39.es/ecma262/#sec-white-space"]
+
+[[case]]
+id = "unicode.length-of-flag"
+title = "Length of a flag emoji"
+input = "\"\U0001F1EE\U0001F1F3\" (two regional indicators)"
+python = '''len("\U0001F1EE\U0001F1F3")'''
+python_result = "int 2"
+javascript = '''"\u{1F1EE}\u{1F1F3}".length'''
+javascript_result = "number 4"
+why = "One visible flag is two code points (Python) and four UTF-16 code units (JavaScript). Neither counts what a user sees as one character."
+ai_trap = "Even [...s].length (2) only matches Python, not the user's view."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#len", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/length"]
+
+[[case]]
+id = "unicode.grapheme-fix"
+title = "Translating len() into a grapheme count"
+input = "\"e\\u0301\" (e + combining acute)"
+python = '''len("e\u0301")'''
+python_result = "int 2"
+javascript = '''[...new Intl.Segmenter("en").segment("e\u0301")].length'''
+javascript_result = "number 1"
+why = "len() counts code points; Intl.Segmenter counts user-perceived characters."
+ai_trap = "An 'improved' translation that counts graphemes changes behaviour against the original."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#len", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Segmenter"]
+
+[[case]]
+id = "unicode.byte-length"
+title = "Byte length versus string length"
+input = "\"\u00e9\""
+python = '''len("\u00e9".encode("utf-8"))'''
+python_result = "int 2"
+javascript = '''"\u00e9".length'''
+javascript_result = "number 1"
+why = "UTF-8 byte counts differ from both code point and code unit counts. new TextEncoder().encode(s).length is the translation."
+ai_trap = "Size limits for headers, database columns and protocol fields."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.encode", "https://developer.mozilla.org/en-US/docs/Web/API/TextEncoder"]
+
+[[case]]
+id = "unicode.version-drift"
+title = "A letter added in Unicode 17"
+input = "\"\\ua7ce\""
+python = '''"\ua7ce".lower()'''
+python_result = "str '\\ua7ce'"
+javascript = '''"\ua7ce".toLowerCase()'''
+javascript_result = "string '\\ua7cf'"
+why = "U+A7CE became an upper-case Latin letter in Unicode 17.0. Node 24 ships Unicode 17 tables and lower-cases it; Python 3.14 ships Unicode 16 and sees an unassigned code point."
+ai_trap = "Not a translation error: the same code differs because the runtimes' Unicode versions differ. Results change when either runtime upgrades."
+severity = "low"
+contract = "real_difference"
+contract_note = "A verifier should record both runtimes' Unicode versions with every result."
+sources = ["https://docs.python.org/3/library/unicodedata.html#unicodedata.unidata_version", "https://nodejs.org/api/process.html#processversions"]
+
+[[case]]
+id = "unicode.titlecase-digraph"
+title = "Capitalising a digraph letter"
+input = "\"\\u01c6emal\""
+python = '''"\u01c6emal".capitalize()'''
+python_result = "str '\\u01c5emal'"
+javascript = '''
+const s = "\u01c6emal";
+result = s[0].toUpperCase() + s.slice(1);
+'''
+javascript_result = "string '\\u01c4emal'"
+why = "capitalize() and title() use the Unicode titlecase mapping (\u01c5); toUpperCase gives the all-capital form (\u01c4)."
+ai_trap = "Rare: Croatian and Serbian names written with digraph characters."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.capitalize", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/toUpperCase"]
+
+[[case]]
+id = "unicode.base64-non-ascii"
+title = "Base64 of non-ASCII text"
+input = "\"\u00e9\""
+python = '''
+import base64
+result = base64.b64encode("\u00e9".encode("utf-8")).decode("ascii")
+'''
+python_result = "str 'w6k='"
+javascript = '''btoa("\u00e9")'''
+javascript_result = "string '6Q=='"
+why = "btoa encodes each UTF-16 unit as one Latin-1 byte (and throws above U+00FF); Python encodes the UTF-8 bytes."
+ai_trap = "Basic-auth headers, tokens and data URLs. Use Buffer.from(s, 'utf8').toString('base64')."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/base64.html#base64.b64encode", "https://developer.mozilla.org/en-US/docs/Web/API/Window/btoa"]
+
+[[case]]
+id = "unicode.url-quote-slash"
+title = "Percent-encoding a path segment"
+input = "\"a b/\u00e9\""
+python = '''
+from urllib.parse import quote
+result = quote("a b/\u00e9")
+'''
+python_result = "str 'a%20b/%C3%A9'"
+javascript = '''encodeURIComponent("a b/\u00e9")'''
+javascript_result = "string 'a%20b%2F%C3%A9'"
+why = "quote() treats '/' as safe by default; encodeURIComponent encodes it."
+ai_trap = "IDs containing '/' end up in different URLs."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/urllib.parse.html#urllib.parse.quote", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/encodeURIComponent"]
+
+[[case]]
+id = "unicode.url-quote-reserved"
+title = "Percent-encoding characters JavaScript leaves alone"
+input = "\"it's (ok)!*\""
+python = '''
+from urllib.parse import quote
+result = quote("it's (ok)!*", safe="")
+'''
+python_result = "str 'it%27s%20%28ok%29%21%2A'"
+javascript = '''encodeURIComponent("it's (ok)!*")'''
+javascript_result = "string \"it's%20(ok)!*\""
+why = "encodeURIComponent leaves ! ' ( ) * unescaped; quote() escapes them unless they are listed as safe."
+ai_trap = "Signed URLs (OAuth 1, AWS SigV4) fail when the two sides escape differently."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/urllib.parse.html#urllib.parse.quote", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/encodeURIComponent"]
+
+[[case]]
+id = "unicode.normalize-default-form"
+title = "normalize() without a form"
+input = "\"\\ufb01\" (fi ligature) with NFKC"
+python = '''
+import unicodedata
+result = unicodedata.normalize("NFKC", "\ufb01")
+'''
+python_result = "str 'fi'"
+javascript = '''"\ufb01".normalize()'''
+javascript_result = "string '\\ufb01'"
+why = "Python always names the form; JavaScript's normalize() defaults to NFC, which keeps compatibility characters such as ligatures, full-width letters and superscripts."
+ai_trap = "Dropping the form argument, or mapping NFKC to the default."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/unicodedata.html#unicodedata.normalize", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/normalize"]
+
+[[case]]
+id = "unicode.same-look-different-code"
+title = "Identical-looking text in two normal forms"
+input = "\"Caf\u00e9\" (NFC) and the same word in NFD"
+python = '''"Caf\u00e9"'''
+python_result = "str 'Caf\\xe9'"
+javascript = '''"Caf\u00e9".normalize("NFD")'''
+javascript_result = "string 'Cafe\\u0301'"
+why = "Both print as the same word. Neither language normalises automatically, so == and === see different strings. Text from macOS file names is usually NFD; typed text is usually NFC."
+ai_trap = "A port that reads names through a different API (file system, a library) returns the other form; a comparator that prints values for a human hides the difference."
+severity = "medium"
+contract = "unicode_nfc_equal"
+contract_note = "Strict reports a difference; the rule makes them equal only when the user states that text is compared after NFC."
+sources = ["https://docs.python.org/3/library/unicodedata.html#unicodedata.normalize", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/normalize"]

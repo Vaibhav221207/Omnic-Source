@@ -1,0 +1,13 @@
+config = {
+    "name": "demo",
+    "sizes": [1, 2, 3],
+    "enabled": True,
+}
+shared["config"] = config
+
+const summary = {
+  name: shared.config.name,
+  count: shared.config.sizes.length,
+  enabled: shared.config.enabled,
+};
+console.log(JSON.stringify(summary));

@@ -1,0 +1,80 @@
+{
+  "Python block": {
+    "prefix": [
+      "[python]",
+      "pyblock"
+    ],
+    "body": [
+      "[python]",
+      "$0"
+    ],
+    "description": "Start a Python block. It continues until the next header."
+  },
+  "JavaScript block": {
+    "prefix": [
+      "[javascript]",
+      "jsblock"
+    ],
+    "body": [
+      "[javascript]",
+      "$0"
+    ],
+    "description": "Start a JavaScript block. It continues until the next header."
+  },
+  "Automatic detection": {
+    "prefix": [
+      "[auto]",
+      "autoblock"
+    ],
+    "body": [
+      "[auto]",
+      "$0"
+    ],
+    "description": "Let Omnic work out the language of the statements below."
+  },
+  "Share a value from Python": {
+    "prefix": "sharepy",
+    "body": [
+      "shared[\"${1:name}\"] = ${2:value}"
+    ],
+    "description": "Put a value into the shared container (Python form)."
+  },
+  "Share a value from JavaScript": {
+    "prefix": "sharejs",
+    "body": [
+      "shared.${1:name} = ${2:value};"
+    ],
+    "description": "Put a value into the shared container (JavaScript form)."
+  },
+  "C block": {
+    "prefix": [
+      "[c]",
+      "cblock"
+    ],
+    "body": [
+      "[c]",
+      "#include <stdio.h>",
+      "$0"
+    ],
+    "description": "Start a C block. It is compiled as the body of main(); use shared_* functions for shared data."
+  },
+  "HTML page": {
+    "prefix": [
+      "htmlpage",
+      "<!doctype"
+    ],
+    "body": [
+      "<!doctype html>",
+      "<html lang=\"en\">",
+      "<head>",
+      "  <meta charset=\"utf-8\">",
+      "  <title>{{ ${1:title} }}</title>",
+      "</head>",
+      "<body>",
+      "  $0",
+      "</body>",
+      "</html>"
+    ],
+    "description": "An HTML page. {{ name }} is filled from shared[\"name\"]; the page is added to shared[\"html\"]."
+  }
+}

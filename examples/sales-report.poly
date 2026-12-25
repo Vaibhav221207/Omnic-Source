@@ -1,0 +1,35 @@
+# A sales report in one file, with no headers and no shared[...].
+# JavaScript cleans the raw orders, Python does the statistics,
+# JavaScript formats the result. Plain variables cross between them.
+
+const raw = [
+  { id: 1, region: "north", amount: "120.50", date: "2026-11-02" },
+  { id: 2, region: "south", amount: "80", date: "2026-11-03" },
+  { id: 3, region: "north", amount: "n/a", date: "2026-11-03" },
+  { id: 4, region: "east", amount: "45.25", date: "2026-11-05" },
+  { id: 5, region: "south", amount: "210", date: "2026-11-09" },
+];
+const orders = raw
+  .filter((order) => !Number.isNaN(Number(order.amount)))
+  .map((order) => ({ ...order, amount: Number(order.amount) }));
+const skipped = raw.length - orders.length;
+
+import statistics
+from collections import defaultdict
+
+by_region = defaultdict(float)
+for order in orders:
+    by_region[order["region"]] += order["amount"]
+amounts = [order["amount"] for order in orders]
+report = {
+    "count": len(orders),
+    "total": round(sum(amounts), 2),
+    "median": statistics.median(amounts),
+    "regions": dict(sorted(by_region.items(), key=lambda pair: -pair[1])),
+}
+
+const money = (value) => "$" + value.toFixed(2);
+console.log(`${report.count} orders (${skipped} skipped), total ${money(report.total)}, median ${money(report.median)}`);
+for (const [region, sum] of Object.entries(report.regions)) {
+  console.log(`  ${region.padEnd(6)} ${money(sum)}`);
+}

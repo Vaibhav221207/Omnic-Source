@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+.venv/
+
+# Node / extension build output
+node_modules/
+studio/out/
+*.vsix
+.vscode-test/
+
+# Release packages are built, not committed
+dist/
+
+# Local settings and secrets never belong in the repository
+.env
+.env.*
+
+# Copy of the runner made when the extension is built
+studio/runner/
+
+# Keep private evaluation materials and engineering logs out of source preview.
+evaluation/step1/
+docs/OMNIC-SESSION-REPORT-*.md
+*.log
+*.zip
+.run-*/

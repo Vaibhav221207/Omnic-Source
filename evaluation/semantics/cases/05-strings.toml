@@ -1,0 +1,431 @@
+title = "Strings: length, indexing, slicing, splitting, replacing"
+intro = """
+A Python `str` is a sequence of Unicode code points. A JavaScript string is a sequence of UTF-16
+code units, so every character outside the Basic Multilingual Plane (most emoji, many CJK
+extensions) counts as two. Method names look alike but behave differently: `replace` changes only
+the first match, `split` with a limit drops the rest, `substring` swaps and clamps its arguments,
+and negative indexes do not count from the end.
+"""
+
+[[case]]
+id = "strings.length-of-emoji"
+title = "Length of an emoji"
+input = "\"\U0001F600\""
+python = '''len("\U0001F600")'''
+python_result = "int 1"
+javascript = '''"\u{1F600}".length'''
+javascript_result = "number 2"
+why = "Python counts code points; .length counts UTF-16 code units, and U+1F600 needs a surrogate pair."
+ai_trap = "Length limits (usernames, tweets, database columns) disagree for emoji. [...s].length counts code points."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#text-sequence-type-str", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/length"]
+
+[[case]]
+id = "strings.index-after-emoji"
+title = "Indexing past an emoji"
+input = "\"\U0001F600a\"[1]"
+python = '''"\U0001F600a"[1]'''
+python_result = "str 'a'"
+javascript = '''"\u{1F600}a"[1]'''
+javascript_result = "string '\\ude00'"
+why = "Index 1 is the second code point in Python but the second code unit (a lone low surrogate) in JavaScript."
+ai_trap = "Character-by-character parsers produce broken halves of emoji."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#text-sequence-type-str", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String#utf-16_characters_unicode_code_points_and_grapheme_clusters"]
+
+[[case]]
+id = "strings.truncate-emoji"
+title = "Truncating text that contains an emoji"
+input = "first 2 characters of \"\U0001F600abc\""
+python = '''"\U0001F600abc"[:2]'''
+python_result = "str '\\U0001f600a'"
+javascript = '''"\u{1F600}abc".slice(0, 2)'''
+javascript_result = "string '\\ud83d\\ude00'"
+why = "slice counts code units, so 2 units are exactly the emoji; Python's 2 code points include the 'a'. Cutting at an odd unit leaves a lone surrogate."
+ai_trap = "Preview text and truncation to N characters."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#common-sequence-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/slice"]
+
+[[case]]
+id = "strings.reverse"
+title = "Reversing a string with an emoji"
+input = "\"a\U0001F600\""
+python = '''"a\U0001F600"[::-1]'''
+python_result = "str '\\U0001f600a'"
+javascript = '''"a\u{1F600}".split("").reverse().join("")'''
+javascript_result = "string '\\ude00\\ud83da'"
+why = "split('') splits into code units and reversing swaps the surrogate pair, producing invalid UTF-16. [...s] splits by code points."
+ai_trap = "The textbook JavaScript reverse idiom."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#common-sequence-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/split"]
+
+[[case]]
+id = "strings.list-of-chars"
+title = "Splitting text into characters"
+input = "\"a\U0001F600\""
+python = '''list("a\U0001F600")'''
+python_result = "list ['a', '\\U0001f600']"
+javascript = '''"a\u{1F600}".split("")'''
+javascript_result = "object [ 'a', '\\ud83d', '\\ude00' ]"
+why = "list(s) iterates code points; split('') iterates code units. Array.from(s) or [...s] matches Python."
+ai_trap = "Character frequency counts and tokenizers."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#text-sequence-type-str", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/split"]
+
+[[case]]
+id = "strings.ord-of-emoji"
+title = "Code of a character"
+input = "\"\U0001F600\""
+python = '''ord("\U0001F600")'''
+python_result = "int 128512"
+javascript = '''"\u{1F600}".charCodeAt(0)'''
+javascript_result = "number 55357"
+why = "charCodeAt returns a UTF-16 code unit (here the high surrogate). codePointAt(0) is the faithful translation of ord()."
+ai_trap = "ord -> charCodeAt is the mapping most tutorials show."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#ord", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/charCodeAt"]
+
+[[case]]
+id = "strings.chr-of-large-code"
+title = "Character from a code above 0xFFFF"
+input = "128512"
+python = '''chr(128512)'''
+python_result = "str '\\U0001f600'"
+javascript = '''String.fromCharCode(128512)'''
+javascript_result = "string '\\uf600'"
+why = "fromCharCode truncates its argument to 16 bits (128512 mod 65536 = 0xF600). String.fromCodePoint is the faithful translation of chr()."
+ai_trap = "chr -> String.fromCharCode."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#chr", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/fromCharCode"]
+
+[[case]]
+id = "strings.negative-index"
+title = "Negative index"
+input = "\"abc\"[-1]"
+python = '''"abc"[-1]'''
+python_result = "str 'c'"
+javascript = '''"abc"[-1]'''
+javascript_result = "undefined undefined"
+why = "s[-1] in JavaScript reads a property named '-1', which does not exist. s.at(-1) counts from the end."
+ai_trap = "Copying s[-1] or a[-1] verbatim; it is valid code and returns undefined."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#common-sequence-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/at"]
+
+[[case]]
+id = "strings.index-out-of-range"
+title = "Index past the end"
+input = "\"abc\"[5]"
+python = '''"abc"[5]'''
+python_result = "raises IndexError"
+javascript = '''"abc"[5]'''
+javascript_result = "undefined undefined"
+why = "Python raises IndexError; JavaScript returns undefined."
+ai_trap = "Off-by-one errors no longer fail."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/exceptions.html#IndexError", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String#character_access"]
+
+[[case]]
+id = "strings.substring-negative"
+title = "Last three characters with substring"
+input = "\"abcdef\"[-3:]"
+python = '''"abcdef"[-3:]'''
+python_result = "str 'def'"
+javascript = '''"abcdef".substring(-3)'''
+javascript_result = "string 'abcdef'"
+why = "substring clamps negative arguments to 0. slice(-3) counts from the end like Python."
+ai_trap = "substring and slice are often treated as synonyms."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#common-sequence-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/substring"]
+
+[[case]]
+id = "strings.substring-swaps"
+title = "Slice with start after end"
+input = "\"abcdef\"[4:1]"
+python = '''"abcdef"[4:1]'''
+python_result = "str ''"
+javascript = '''"abcdef".substring(4, 1)'''
+javascript_result = "string 'bcd'"
+why = "substring swaps its arguments when start > end; Python returns an empty string."
+ai_trap = "Computed bounds that cross produce text instead of nothing."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#common-sequence-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/substring"]
+
+[[case]]
+id = "strings.split-no-argument"
+title = "split() with no separator"
+input = "\"  a  b \""
+python = '''"  a  b ".split()'''
+python_result = "list ['a', 'b']"
+javascript = '''"  a  b ".split(" ")'''
+javascript_result = "object [ '', '', 'a', '', 'b', '' ]"
+why = "split() with no argument splits on runs of any whitespace and drops empty strings; split(' ') splits on every single space."
+ai_trap = "Word counts and command parsing. Closest JavaScript: s.trim().split(/\\s+/) - see the next case."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.split", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/split"]
+
+[[case]]
+id = "strings.split-no-argument-empty"
+title = "split() of an empty string"
+input = "\"\""
+python = '''"".split()'''
+python_result = "list []"
+javascript = '''"".trim().split(/\s+/)'''
+javascript_result = "object [ '' ]"
+why = "Python returns no words; the usual JavaScript replacement returns one empty word."
+ai_trap = "Even the 'correct' translation of split() is wrong for empty input."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.split", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/split"]
+
+[[case]]
+id = "strings.split-limit"
+title = "split with a limit"
+input = "\"a,b,c\" with limit 1"
+python = '''"a,b,c".split(",", 1)'''
+python_result = "list ['a', 'b,c']"
+javascript = '''"a,b,c".split(",", 1)'''
+javascript_result = "object [ 'a' ]"
+why = "Python's maxsplit keeps the remainder in the last item; JavaScript's limit truncates the result array."
+ai_trap = "Parsing 'key=value=with=equals' or 'Name: value: more'."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.split", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/split"]
+
+[[case]]
+id = "strings.split-empty-separator"
+title = "split with an empty separator"
+input = "\"abc\".split(\"\")"
+python = '''"abc".split("")'''
+python_result = "raises ValueError"
+javascript = '''"abc".split("")'''
+javascript_result = "object [ 'a', 'b', 'c' ]"
+why = "Python refuses an empty separator; JavaScript splits into code units."
+ai_trap = "A separator that comes from configuration and can be empty."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.split", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/split"]
+
+[[case]]
+id = "strings.splitlines"
+title = "Splitting into lines"
+input = "\"a\\r\\nb\\u2028c\""
+python = '''"a\r\nb\u2028c".splitlines()'''
+python_result = "list ['a', 'b', 'c']"
+javascript = '''"a\r\nb\u2028c".split("\n")'''
+javascript_result = "object [ 'a\\r', 'b\\u2028c' ]"
+why = "splitlines() splits on \\r\\n, \\r, \\n and Unicode line separators (U+2028, U+0085, ...); split('\\n') leaves \\r behind."
+ai_trap = "Windows line endings leave a trailing \\r on every line, so comparisons and number parsing fail."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.splitlines", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/split"]
+
+[[case]]
+id = "strings.replace-first-only"
+title = "replace with a string pattern"
+input = "\"a-b-c\", '-' -> '+'"
+python = '''"a-b-c".replace("-", "+")'''
+python_result = "str 'a+b+c'"
+javascript = '''"a-b-c".replace("-", "+")'''
+javascript_result = "string 'a+b-c'"
+why = "Python's str.replace replaces every occurrence; JavaScript's replace with a string pattern replaces only the first. replaceAll matches Python."
+ai_trap = "The most common silent string bug in Python-to-JavaScript ports."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.replace", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/replace"]
+
+[[case]]
+id = "strings.replace-dollar-pattern"
+title = "Replacement text containing $"
+input = "\"price\" -> \"$&5\""
+python = '''"price".replace("price", "$&5")'''
+python_result = "str '$&5'"
+javascript = '''"price".replace("price", "$&5")'''
+javascript_result = "string 'price5'"
+why = "JavaScript interprets $&, $1, $$ and $` in the replacement even when the pattern is a plain string. Python's str.replace is literal."
+ai_trap = "Inserting prices or user text containing '$'. Use a replacer function: s.replace(p, () => text)."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.replace", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/replace#specifying_a_string_as_the_replacement"]
+
+[[case]]
+id = "strings.strip-characters"
+title = "strip() with characters"
+input = "\"xxhixx\".strip(\"x\")"
+python = '''"xxhixx".strip("x")'''
+python_result = "str 'hi'"
+javascript = '''"xxhixx".trim("x")'''
+javascript_result = "string 'xxhixx'"
+why = "trim() takes no argument and ignores the one given; it removes whitespace only."
+ai_trap = "strip(chars), lstrip(chars), rstrip(chars) need a regex or a loop in JavaScript."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.strip", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/trim"]
+
+[[case]]
+id = "strings.rstrip-is-a-set"
+title = "rstrip removes a set of characters, not a suffix"
+input = "\"report.txt\".rstrip(\".txt\")"
+python = '''"report.txt".rstrip(".txt")'''
+python_result = "str 'repor'"
+javascript = '''"report.txt".replace(/\.txt$/, "")'''
+javascript_result = "string 'report'"
+why = "rstrip('.txt') removes any trailing '.', 't' or 'x', so the final 't' of 'report' goes too. The JavaScript version does what was meant, not what the Python did."
+ai_trap = "A translator that 'fixes' the intent changes behaviour; a faithful port must keep the bug or flag it (removesuffix is the correct Python)."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.rstrip", "https://docs.python.org/3/library/stdtypes.html#str.removesuffix"]
+
+[[case]]
+id = "strings.capitalize"
+title = "capitalize() lowers the rest"
+input = "\"hELLO\""
+python = '''"hELLO".capitalize()'''
+python_result = "str 'Hello'"
+javascript = '''
+const s = "hELLO";
+result = s[0].toUpperCase() + s.slice(1);
+'''
+javascript_result = "string 'HELLO'"
+why = "capitalize() upper-cases the first character and lower-cases all others."
+ai_trap = "The usual JavaScript capitalize helper keeps the rest as it was."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.capitalize", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/toUpperCase"]
+
+[[case]]
+id = "strings.title-apostrophe"
+title = "title() after an apostrophe"
+input = "\"they're here\""
+python = '''"they're here".title()'''
+python_result = '''str "They'Re Here"'''
+javascript = '''"they're here".split(" ").map(w => w[0].toUpperCase() + w.slice(1)).join(" ")'''
+javascript_result = '''string "They're Here"'''
+why = "title() starts a new word after any non-letter, including an apostrophe."
+ai_trap = "Faithful ports must reproduce 'They'Re'; idiomatic ones do not."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.title", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/toUpperCase"]
+
+[[case]]
+id = "strings.zfill-negative"
+title = "zfill of a negative number"
+input = "\"-5\" to width 3"
+python = '''"-5".zfill(3)'''
+python_result = "str '-05'"
+javascript = '''"-5".padStart(3, "0")'''
+javascript_result = "string '0-5'"
+why = "zfill puts the zeros after a leading sign; padStart does not know about signs."
+ai_trap = "zfill -> padStart(n, '0')."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.zfill", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/padStart"]
+
+[[case]]
+id = "strings.repeat-negative"
+title = "Repeating text a negative number of times"
+input = "\"ab\" * -1"
+python = '''"ab" * -1'''
+python_result = "str ''"
+javascript = '''"ab".repeat(-1)'''
+javascript_result = "throws RangeError"
+why = "Python treats a count below zero as zero; repeat() throws."
+ai_trap = "Padding computed as width - len(text), which can go negative."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#common-sequence-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/repeat"]
+
+[[case]]
+id = "strings.startswith-tuple"
+title = "startswith with several prefixes"
+input = "(\"x\", \"a\")"
+python = '''"abc".startswith(("x", "a"))'''
+python_result = "bool True"
+javascript = '''"abc".startsWith(["x", "a"])'''
+javascript_result = "boolean false"
+why = "Python accepts a tuple of prefixes. startsWith converts the array to the text 'x,a'."
+ai_trap = "Use [\"x\", \"a\"].some(p => s.startsWith(p))."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.startswith", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/startsWith"]
+
+[[case]]
+id = "strings.index-not-found"
+title = "str.index of a missing substring"
+input = "\"abc\".index(\"z\")"
+python = '''"abc".index("z")'''
+python_result = "raises ValueError"
+javascript = '''"abc".indexOf("z")'''
+javascript_result = "number -1"
+why = "str.index raises; indexOf returns -1 (like str.find). -1 used as an index then reads from the end in Python but not in JavaScript."
+ai_trap = "index -> indexOf loses the error; s.slice(-1) on the result then returns the last character."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.index", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/indexOf"]
+
+[[case]]
+id = "strings.join-non-strings"
+title = "Joining values that are not text"
+input = "[1, None, True]"
+python = '''",".join(map(str, [1, None, True]))'''
+python_result = "str '1,None,True'"
+javascript = '''[1, null, true].join(",")'''
+javascript_result = "string '1,,true'"
+why = "join() turns null and undefined into empty strings and booleans into lower case; Python's str gives 'None' and 'True'. (Python's join without map(str) raises TypeError.)"
+ai_trap = "CSV rows and cache keys."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.join", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/join"]
+
+[[case]]
+id = "strings.code-unit-ordering"
+title = "Ordering a high BMP character against an emoji"
+input = "\"\\uff61\" < \"\U0001F600\""
+python = '''"\uff61" < "\U0001F600"'''
+python_result = "bool True"
+javascript = '''"\uff61" < "\u{1F600}"'''
+javascript_result = "boolean false"
+why = "Python compares code points (0xFF61 < 0x1F600). JavaScript compares UTF-16 code units, and the emoji starts with 0xD83D, which is smaller than 0xFF61."
+ai_trap = "Sorted output and binary search over mixed text disagree, without any error."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#value-comparisons", "https://tc39.es/ecma262/#sec-islessthan"]
+
+[[case]]
+id = "strings.invalid-escape"
+title = "Backslash escape that is not an escape"
+input = "\"\\d\" in a normal string literal"
+python = '''len("\d")'''
+python_result = "int 2"
+javascript = '''"\d".length'''
+javascript_result = "number 1"
+why = "Python keeps an unknown escape's backslash (with a SyntaxWarning since 3.12); JavaScript drops it."
+ai_trap = "Regular expressions written in non-raw Python strings ('\\d+') lose the backslash when copied into a JavaScript string for new RegExp()."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/lexical_analysis.html#escape-sequences", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String"]
+
+[[case]]
+id = "strings.lone-surrogate-encode"
+title = "Encoding a lone surrogate as UTF-8"
+input = "\"\\ud800\""
+python = '''"\ud800".encode("utf-8")'''
+python_result = "raises UnicodeEncodeError"
+javascript = '''new TextEncoder().encode("\ud800")'''
+javascript_result = "object Uint8Array(3) [ 239, 191, 189 ]"
+why = "Python refuses to encode a surrogate; TextEncoder silently replaces it with U+FFFD (bytes EF BF BD)."
+ai_trap = "Truncated emoji (see strings.truncate-emoji) become replacement characters instead of errors."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.encode", "https://developer.mozilla.org/en-US/docs/Web/API/TextEncoder/encode"]

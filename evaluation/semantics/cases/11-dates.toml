@@ -1,0 +1,344 @@
+title = "Dates, times and time zones"
+intro = """
+JavaScript's `Date` is one instant in milliseconds since 1970 UTC, read through the machine's
+local zone unless a UTC method is used. Months count from 0, out-of-range fields roll over instead
+of raising, a date-only ISO string is UTC but a date-time string without an offset is local time.
+Python's `datetime` has naive and aware values, microseconds, months from 1, and raises on invalid
+dates. Every case here pins the zone explicitly so the result does not depend on the machine.
+"""
+
+[[case]]
+id = "dates.month-zero-based"
+title = "Month numbers"
+input = "year 2024, month 1, day 15"
+python = '''
+from datetime import date
+result = date(2024, 1, 15).isoformat()
+'''
+python_result = "str '2024-01-15'"
+javascript = '''new Date(Date.UTC(2024, 1, 15)).toISOString().slice(0, 10)'''
+javascript_result = "string '2024-02-15'"
+why = "JavaScript months run from 0 (January) to 11; Python's from 1 to 12."
+ai_trap = "Copying the numeric month argument shifts every date by a month."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/datetime.html#datetime.date", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/UTC"]
+
+[[case]]
+id = "dates.day-overflow"
+title = "February 30"
+input = "2024-02-30"
+python = '''
+from datetime import date
+result = date(2024, 2, 30)
+'''
+python_result = "raises ValueError"
+javascript = '''new Date(Date.UTC(2024, 1, 30)).toISOString().slice(0, 10)'''
+javascript_result = "string '2024-03-01'"
+why = "Date normalises out-of-range fields by rolling over; date() validates."
+ai_trap = "Invalid user dates are accepted and moved to another day."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/datetime.html#datetime.date", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date#interpretation_of_two-digit_years"]
+
+[[case]]
+id = "dates.parse-invalid-day"
+title = "Parsing an ISO date with day 30 of February"
+input = "\"2024-02-30\""
+python = '''
+from datetime import date
+result = date.fromisoformat("2024-02-30")
+'''
+python_result = "raises ValueError"
+javascript = '''new Date("2024-02-30").toISOString()'''
+javascript_result = "string '2024-03-01T00:00:00.000Z'"
+why = "V8's ISO parser accepts any day from 1 to 31 and rolls it over; the specification leaves invalid field values to the implementation."
+ai_trap = "Validation by parsing ('if new Date(s) is valid') accepts impossible dates."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/datetime.html#datetime.date.fromisoformat", "https://tc39.es/ecma262/#sec-date-time-string-format"]
+
+[[case]]
+id = "dates.parse-invalid-month"
+title = "Parsing month 13"
+input = "\"2024-13-01\""
+python = '''
+from datetime import date
+result = date.fromisoformat("2024-13-01")
+'''
+python_result = "raises ValueError"
+javascript = '''new Date("2024-13-01").getTime()'''
+javascript_result = "number NaN"
+why = "An unparseable date is an 'Invalid Date' object, not an exception. toISOString() on it would throw RangeError later."
+ai_trap = "The failure moves from the parse to wherever the date is first formatted."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/datetime.html#datetime.date.fromisoformat", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date#the_epoch_timestamps_and_invalid_date"]
+
+[[case]]
+id = "dates.date-only-is-utc"
+title = "Date-only versus date-time strings"
+input = "\"2024-01-15\" and \"2024-01-15T00:00\" in New York"
+python = '''
+from datetime import datetime
+result = [datetime.fromisoformat(s).isoformat() for s in ("2024-01-15", "2024-01-15T00:00")]
+'''
+python_result = "list ['2024-01-15T00:00:00', '2024-01-15T00:00:00']"
+javascript = '''
+process.env.TZ = "America/New_York";
+try {
+  result = [new Date("2024-01-15").toISOString(), new Date("2024-01-15T00:00").toISOString()];
+} finally {
+  process.env.TZ = "UTC";
+}
+'''
+javascript_result = "object [ '2024-01-15T00:00:00.000Z', '2024-01-15T05:00:00.000Z' ]"
+why = "ECMAScript reads a date-only ISO string as UTC and a date-time string without an offset as local time. Python returns a naive datetime for both, with the same wall-clock fields."
+ai_trap = "Birthdays and due dates shift by a day for users west of UTC."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/datetime.html#datetime.datetime.fromisoformat", "https://tc39.es/ecma262/#sec-date-time-string-format"]
+
+[[case]]
+id = "dates.timestamp-units"
+title = "Unix timestamps"
+input = "2024-01-01T00:00Z"
+python = '''
+from datetime import datetime, timezone
+result = datetime(2024, 1, 1, tzinfo=timezone.utc).timestamp()
+'''
+python_result = "float 1704067200.0"
+javascript = '''Date.UTC(2024, 0, 1)'''
+javascript_result = "number 1704067200000"
+why = "Python timestamps are float seconds; JavaScript's are integer milliseconds."
+ai_trap = "Expiry checks and token lifetimes off by a factor of 1000."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/datetime.html#datetime.datetime.timestamp", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/getTime"]
+
+[[case]]
+id = "dates.iso-text"
+title = "ISO text of the same instant"
+input = "2024-01-01T00:00Z"
+python = '''
+from datetime import datetime, timezone
+result = datetime(2024, 1, 1, tzinfo=timezone.utc).isoformat()
+'''
+python_result = "str '2024-01-01T00:00:00+00:00'"
+javascript = '''new Date(Date.UTC(2024, 0, 1)).toISOString()'''
+javascript_result = "string '2024-01-01T00:00:00.000Z'"
+why = "isoformat writes +00:00 and no fraction when microseconds are zero; toISOString always writes milliseconds and Z."
+ai_trap = "String comparison of timestamps, cache keys and signatures."
+severity = "high"
+contract = "real_difference"
+contract_note = "The outputs are text, and the texts differ, so this is a real difference in what the program produces. If only a machine reads the text, compare the parsed values instead; then instant_equal applies."
+sources = ["https://docs.python.org/3/library/datetime.html#datetime.datetime.isoformat", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/toISOString"]
+
+[[case]]
+id = "dates.microseconds-lost"
+title = "Sub-millisecond precision"
+input = "...00.123456Z"
+python = '''
+from datetime import datetime
+result = datetime.fromisoformat("2024-01-01T00:00:00.123456+00:00").isoformat()
+'''
+python_result = "str '2024-01-01T00:00:00.123456+00:00'"
+javascript = '''new Date("2024-01-01T00:00:00.123456Z").toISOString()'''
+javascript_result = "string '2024-01-01T00:00:00.123Z'"
+why = "Date stores whole milliseconds; the extra digits are dropped."
+ai_trap = "Database timestamps (microseconds) change when they pass through JavaScript; ordering ties appear."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/datetime.html#datetime.datetime", "https://tc39.es/ecma262/#sec-time-values-and-time-range"]
+
+[[case]]
+id = "dates.day-first-format"
+title = "Parsing a day-first date"
+input = "\"01/02/2024\" meaning 1 February"
+python = '''
+from datetime import datetime
+result = datetime.strptime("01/02/2024", "%d/%m/%Y").date().isoformat()
+'''
+python_result = "str '2024-02-01'"
+javascript = '''new Date("01/02/2024").toISOString().slice(0, 10)'''
+javascript_result = "string '2024-01-02'"
+why = "strptime follows the given format. V8 reads a slash date as month/day/year (US order); the format is not standardised at all."
+ai_trap = "Replacing strptime with new Date(s) for non-ISO text."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/datetime.html#strftime-and-strptime-behavior", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/parse#non-standard_date_strings"]
+
+[[case]]
+id = "dates.weekday-numbering"
+title = "Day of the week"
+input = "Monday 2024-01-01"
+python = '''
+from datetime import date
+result = date(2024, 1, 1).weekday()
+'''
+python_result = "int 0"
+javascript = '''new Date(Date.UTC(2024, 0, 1)).getUTCDay()'''
+javascript_result = "number 1"
+why = "weekday() counts Monday = 0 ... Sunday = 6; getDay() counts Sunday = 0 ... Saturday = 6. (isoweekday() counts Monday = 1 ... Sunday = 7.)"
+ai_trap = "Weekend checks (`weekday() >= 5`) and schedules."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/datetime.html#datetime.date.weekday", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/getDay"]
+
+[[case]]
+id = "dates.add-one-month"
+title = "Adding a month to 31 January"
+input = "2024-01-31"
+python = '''
+from datetime import date
+result = date(2024, 1, 31).replace(month=2)
+'''
+python_result = "raises ValueError"
+javascript = '''
+const d = new Date(Date.UTC(2024, 0, 31));
+d.setUTCMonth(d.getUTCMonth() + 1);
+result = d.toISOString().slice(0, 10);
+'''
+javascript_result = "string '2024-03-02'"
+why = "Setting the month to February with day 31 rolls over into March; Python refuses."
+ai_trap = "Billing dates and 'same day next month'."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/datetime.html#datetime.date.replace", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/setUTCMonth"]
+
+[[case]]
+id = "dates.two-digit-year"
+title = "Year 99"
+input = "year 99"
+python = '''
+from datetime import date
+result = date(99, 1, 1).year
+'''
+python_result = "int 99"
+javascript = '''new Date(Date.UTC(99, 0, 1)).getUTCFullYear()'''
+javascript_result = "number 1999"
+why = "Date.UTC (and the Date constructor) map years 0-99 to 1900-1999."
+ai_trap = "Historical or placeholder years."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/datetime.html#datetime.date", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date#interpretation_of_two-digit_years"]
+
+[[case]]
+id = "dates.day-difference-across-dst"
+title = "Days between two local dates across a DST change"
+input = "10 and 11 March 2024 in New York"
+python = '''
+from datetime import date
+result = (date(2024, 3, 11) - date(2024, 3, 10)).days
+'''
+python_result = "int 1"
+javascript = '''
+process.env.TZ = "America/New_York";
+try {
+  result = (new Date(2024, 2, 11) - new Date(2024, 2, 10)) / 86400000;
+} finally {
+  process.env.TZ = "UTC";
+}
+'''
+javascript_result = "number 0.9583333333333334"
+why = "Local midnights are 23 hours apart on the day clocks go forward. date arithmetic in Python counts calendar days."
+ai_trap = "Day counts and 'days until' are fractional or off by one for half the year."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/datetime.html#datetime.timedelta", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date#date_components_and_time_zones"]
+
+[[case]]
+id = "dates.equality"
+title = "Comparing two equal dates"
+input = "the same instant twice"
+python = '''
+from datetime import date
+result = date(2024, 1, 1) == date(2024, 1, 1)
+'''
+python_result = "bool True"
+javascript = '''new Date(0) === new Date(0)'''
+javascript_result = "boolean false"
+why = "Date objects compare by identity with === (but <, > and - work through valueOf)."
+ai_trap = "Equality of dates must compare getTime()."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/datetime.html#datetime.date", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/getTime"]
+
+[[case]]
+id = "dates.hour-24"
+title = "Hour 24 in ISO text"
+input = "\"2024-01-01T24:00:00\""
+python = '''
+from datetime import datetime
+result = datetime.fromisoformat("2024-01-01T24:00:00").isoformat()
+'''
+python_result = "str '2024-01-02T00:00:00'"
+javascript = '''new Date("2024-01-01T24:00:00Z").toISOString()'''
+javascript_result = "string '2024-01-02T00:00:00.000Z'"
+why = "Both accept 24:00:00 as the end of the day and roll over to the next midnight; the output text still differs (Z and milliseconds)."
+ai_trap = "Listed so a test generator includes the 24:00 boundary."
+severity = "low"
+contract = "real_difference"
+contract_note = "The outputs are text, and the texts differ, so this is a real difference in what the program produces. If only a machine reads the text, compare the parsed values instead; then instant_equal applies."
+sources = ["https://docs.python.org/3/library/datetime.html#datetime.datetime.fromisoformat", "https://tc39.es/ecma262/#sec-date-time-string-format"]
+
+[[case]]
+id = "dates.dst-gap"
+title = "A local time that does not exist"
+input = "2024-03-10 02:30 in New York"
+python = '''
+from datetime import datetime
+result = datetime(2024, 3, 10, 2, 30).hour
+'''
+python_result = "int 2"
+javascript = '''
+process.env.TZ = "America/New_York";
+try {
+  result = new Date(2024, 2, 10, 2, 30).getHours();
+} finally {
+  process.env.TZ = "UTC";
+}
+'''
+javascript_result = "number 3"
+why = "Clocks jump from 02:00 to 03:00 that night. A naive datetime keeps the impossible wall time; a local Date moves it forward an hour."
+ai_trap = "Scheduling code for times near DST changes."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/datetime.html#aware-and-naive-objects", "https://tc39.es/ecma262/#sec-localtime"]
+
+[[case]]
+id = "dates.naive-aware-comparison"
+title = "Comparing a naive and an aware time"
+input = "local midnight against UTC midnight next day"
+python = '''
+from datetime import datetime, timezone
+result = datetime(2024, 1, 1) < datetime(2024, 1, 2, tzinfo=timezone.utc)
+'''
+python_result = "raises TypeError"
+javascript = '''new Date("2024-01-01T00:00") < new Date("2024-01-02T00:00Z")'''
+javascript_result = "boolean true"
+why = "Python refuses to order naive against aware datetimes. Every Date is an instant, so JavaScript always compares, using the machine's zone for the first one."
+ai_trap = "A type error in Python becomes a zone-dependent answer."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/datetime.html#datetime.datetime", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date#date_components_and_time_zones"]
+
+[[case]]
+id = "dates.leap-second"
+title = "A leap second in ISO text"
+input = "\"2016-12-31T23:59:60Z\""
+python = '''
+from datetime import datetime
+result = datetime.fromisoformat("2016-12-31T23:59:60+00:00")
+'''
+python_result = "raises ValueError"
+javascript = '''Date.parse("2016-12-31T23:59:60Z")'''
+javascript_result = "number NaN"
+why = "Neither supports leap seconds; Python raises, JavaScript returns NaN."
+ai_trap = "Log timestamps from systems that record leap seconds."
+severity = "low"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/datetime.html#datetime.datetime.fromisoformat", "https://tc39.es/ecma262/#sec-time-values-and-time-range"]

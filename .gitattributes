@@ -1,0 +1,3 @@
+# Keep the same line endings on every machine, so built packages do not
+# differ depending on where the files were checked out.
+* text=auto eol=lf

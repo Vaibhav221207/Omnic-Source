@@ -1,0 +1,199 @@
+import sqlite3
+import json
+import re
+import math
+from datetime import date
+from decimal import Decimal, ROUND_HALF_UP, getcontext
+from statistics import median
+
+getcontext().prec = 350
+db = sqlite3.connect("expenses.sqlite3")
+db.execute("CREATE TABLE IF NOT EXISTS expenses (id INTEGER PRIMARY KEY, amount TEXT, category TEXT, day TEXT)") # py
+
+def reject_constant(token):
+    raise ValueError('Invalid JSON number.')
+
+def add_expense(body):
+    try:
+        entry = json.loads(body, parse_float=Decimal, parse_int=Decimal, parse_constant=reject_constant)
+        if not isinstance(entry, dict):
+            return "Expected a JSON object."
+        amount = entry.get("amount")
+        category = entry.get("category")
+        day = entry.get("date")
+        if not isinstance(amount, Decimal) or amount <= 0 or not math.isfinite(amount):
+            return "Enter a positive amount."
+        if not isinstance(category, str) or not category.strip():
+            return "Enter a category."
+        category.encode("utf-8")
+        if not isinstance(day, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", day):
+            return "Use YYYY-MM-DD."
+        date.fromisoformat(day)
+    except (json.JSONDecodeError, RecursionError):
+        return "Invalid JSON."
+    except ValueError:
+        return "Check the expense details."
+    with db:
+        row = db.execute("INSERT INTO expenses(amount, category, day) VALUES (?, ?, ?)", (str(amount), category.strip(), day))
+    return row.lastrowid
+
+def money(value):
+    return float(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+def monthly(month):
+    if not re.fullmatch(r"(?!0000)[0-9]{4}-(0[1-9]|1[0-2])", month):
+        return None
+    values = [] # py
+    groups = {} # py
+    for raw, category in db.execute("SELECT amount, category FROM expenses WHERE day LIKE ?", (month + "-%",)):
+        amount = Decimal(raw)
+        values.append(amount)
+        groups[category] = groups.get(category, 0) + amount
+    return json.dumps(dict(month=month, count=len(values), total=money(sum(values, Decimal(0))), median=money(median(values)) if values else 0, by_category={key: money(value) for key, value in groups.items()}))
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Team expenses</title>
+<style>
+* { box-sizing: border-box; }
+body { --ink:#172e2a; --accent:#086857; --line:#ccd5cd; margin:0; color:var(--ink); background:#f7f8f2; font:16px/1.5 "Segoe UI",sans-serif; font-variant-numeric:tabular-nums; }
+main { max-width:1000px; margin:6vh auto; padding:0 24px; }
+h1 { font:normal clamp(36px,6vw,64px) Georgia,serif; letter-spacing:-.04em; border-bottom:3px solid var(--ink); padding-bottom:24px; }
+article { display:grid; grid-template-columns:3fr 5fr; gap:8%; }
+form,section { min-width:0; }
+h2 { font-size:20px; margin:0; }
+label { display:block; margin:16px 0 4px; font-weight:600; }
+input,button { font:inherit; color:inherit; background:white; width:100%; border:1px solid #94a69f; border-radius:6px; padding:10px 12px; min-height:48px; }
+button { background:var(--accent); color:white; border:0; margin-top:24px; cursor:pointer; font-weight:bold; }
+button:disabled { opacity:.6; }
+header,li,aside { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+header { flex-wrap:wrap; }
+header input { width:auto; max-width:100%; }
+strong { font:normal 44px Georgia,serif; color:var(--accent); display:block; overflow-wrap:anywhere; }
+aside { border-block:1px solid var(--line); padding:12px 0; margin:20px 0 28px; flex-wrap:wrap; }
+ul { list-style:none; padding:0; }
+li { border-bottom:1px solid var(--line); padding:12px 0; overflow-wrap:anywhere; }
+output { display:block; margin-top:8px; }
+@media(max-width:720px) { article { display:block; } section { margin-top:32px; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Team expenses</h1>
+<article>
+<form id="entry">
+<h2>Add expense</h2>
+<label for="amount">Amount</label>
+<input id="amount" name="amount" type="number" min="0" step="any" placeholder="0.00" required />
+<label for="category">Category</label>
+<input id="category" name="category" placeholder="e.g. Travel" required />
+<label for="day">Date</label>
+<input id="day" name="date" type="date" required />
+<button>Add expense</button>
+<output id="statusText"></output>
+</form>
+<section>
+<header><h2>Monthly summary</h2><input id="month" type="month" aria-label="Summary month" /></header>
+<div id="report" aria-live="polite"></div>
+</section>
+</article>
+</main>
+<script>
+const form = document.querySelector('form');
+const month = document.querySelector('#month');
+const report = document.querySelector('#report');
+const today = new Date();
+form.elements.date.value = new Date(today - today.getTimezoneOffset()*60000).toISOString().slice(0,10);
+month.value = form.elements.date.value.slice(0,7);
+const format = n => n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+let version = 0;
+async function refresh() {
+  const request = ++version;
+  report.textContent = 'Loading...';
+  try {
+    const response = await fetch('/api/summary?month='+encodeURIComponent(month.value));
+    const data = await response.json();
+    if (request !== version) return;
+    if (!response.ok) throw Error(data.error);
+    report.innerHTML = '<p>Total spent</p><strong></strong><aside><span></span><span></span></aside><h2>By category</h2><ul></ul>';
+    report.querySelector('strong').textContent = format(data.total);
+    const [count, median] = report.querySelectorAll('span');
+    count.textContent = data.count + (data.count === 1 ? ' expense' : ' expenses');
+    median.textContent = 'Median ' + format(data.median);
+    if (!data.count) report.append('No expenses this month.');
+    for (const [name,value] of Object.entries(data.by_category).sort((a,b)=>b[1]-a[1])) {
+      const item = document.createElement('li');
+      const price = document.createElement('b');
+      price.textContent = format(value);
+      item.append(name,price);
+      report.querySelector('ul').append(item);
+    }
+  } catch (error) {
+    if (request === version) report.textContent = error.message;
+  }
+}
+month.onchange = refresh;
+form.onsubmit = async event => {
+  event.preventDefault();
+  const button = form.querySelector('button');
+  const status = form.querySelector('output');
+  const data = Object.fromEntries(new FormData(form));
+  data.amount = Number(data.amount);
+  button.disabled = true;
+  status.textContent = 'Saving...';
+  try {
+    const response = await fetch('/api/expenses',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    if (!response.ok) throw Error((await response.json()).error);
+    status.textContent = 'Expense saved.';
+    form.elements.amount.value = '';
+    month.value = data.date.slice(0,7);
+    await refresh();
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+};
+refresh();
+</script>
+</body>
+</html>
+
+const http = require('http');
+const server = http.createServer(async (req,res) => {
+  const send = (status,body,type='application/json') => {
+    res.writeHead(status,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store'});
+    res.end(body);
+  };
+  try {
+    const url = new URL(req.url,'http://127.0.0.1');
+    if (req.method === 'GET' && url.pathname === '/') {
+      return send(200,shared.html,'text/html');
+    }
+    if (req.method === 'POST' && url.pathname === '/api/expenses') {
+      let body = '';
+      req.setEncoding('utf8');
+      for await (const chunk of req) body += chunk;
+      const id = await python.add_expense(body);
+      if (typeof id === 'string') return send(400,JSON.stringify({error:id}));
+      return send(201,JSON.stringify({id}));
+    }
+    if (req.method === 'GET' && url.pathname === '/api/summary') {
+      const months = url.searchParams.getAll('month');
+      const result = months.length === 1 ? await python.monthly(months[0]) : null;
+      if (!result) return send(400,JSON.stringify({error:'Use a valid month in YYYY-MM format.'}));
+      return send(200,result);
+    }
+    send(404,JSON.stringify({error:'Not found.'}));
+  } catch (error) {
+    console.error(error);
+    send(500,JSON.stringify({error:'Could not process the request.'}));
+  }
+});
+server.listen(Number(process.env.PORT || 0),'127.0.0.1',() => {
+  console.log('http://127.0.0.1:'+server.address().port+'/');
+});
+

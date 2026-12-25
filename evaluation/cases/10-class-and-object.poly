@@ -1,0 +1,22 @@
+class Counter:
+    def __init__(self):
+        self.value = 0
+
+    def bump(self, by=1):
+        self.value += by
+        return self.value
+
+counter = Counter()
+counter.bump()
+shared["count"] = counter.bump(4)
+
+class Greeter {
+  constructor(name) {
+    this.name = name;
+  }
+  greet(times) {
+    return `hello ${this.name} x${times}`;
+  }
+}
+const greeter = new Greeter("omnic");
+console.log(greeter.greet(shared.count));

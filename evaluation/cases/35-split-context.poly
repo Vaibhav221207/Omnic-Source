@@ -1,0 +1,3 @@
+print("python part")
+shared["half"] = 9 // 2
+console.log("javascript part");

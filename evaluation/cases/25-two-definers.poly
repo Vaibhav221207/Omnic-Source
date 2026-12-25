@@ -1,0 +1,4 @@
+mode = "fast"
+mode = "careful"
+print("mode:", mode)
+console.log("done");

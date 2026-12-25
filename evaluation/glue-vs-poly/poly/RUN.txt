@@ -1,0 +1,1 @@
+python -c "import os,runpy,sys,threading,collections; threading.Thread(target=lambda: (collections.deque(iter(lambda:os.read(0,4096),b''),0),os._exit(0)),daemon=True).start(); runpy.run_module('omnic',run_name='__main__',alter_sys=True)" run app.poly --timeout 0

@@ -1,0 +1,68 @@
+# Checks for Omnic. Nothing here publishes anything.
+#
+# Treat the version matrix as intended coverage until actual CI runs pass.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests (Python ${{ matrix.python }}, Node ${{ matrix.node }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { python: "3.10", node: "20" }
+          - { python: "3.12", node: "22" }
+          - { python: "3.14", node: "24" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: studio/package-lock.json
+      - name: Runtimes are found
+        run: python dev.py check
+      - name: Release files are consistent
+        run: python dev.py release-check
+      - name: Python tests
+        run: python dev.py test
+      - name: Extension tests
+        working-directory: studio
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+      - name: Detection evaluation (report only)
+        run: python dev.py eval
+
+  package:
+    name: Build packages and try a clean install
+    runs-on: windows-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build
+        run: python dev.py build
+      - name: Clean-install trial
+        run: python dev.py trial
+      - uses: actions/upload-artifact@v4
+        with:
+          name: omnic-packages
+          path: dist/
+          if-no-files-found: error

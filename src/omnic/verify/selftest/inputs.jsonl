@@ -1,0 +1,24 @@
+{"function": "nan_vs_null", "args": [0]}
+{"function": "negative_zero", "args": [-0.4]}
+{"function": "big_int", "args": [3002399751580331]}
+{"function": "undefined_key", "args": ["ann"]}
+{"function": "floor_div", "args": [-7, 2]}
+{"function": "round_half", "args": [2.5]}
+{"function": "strip_text", "args": ["﻿admin"]}
+{"function": "missing_key", "args": ["b"]}
+{"function": "sorted_copy", "args": [[3, 1, 2]]}
+{"function": "pair_of", "args": [1, 2]}
+{"function": "key_order", "args": [1]}
+{"function": "later", "args": [1]}
+{"function": "count", "args": [[1, 2, 3]]}
+{"function": "whole_float", "args": [5]}
+{"function": "same_object", "args": [1.5]}
+{"function": "nothing", "args": [1]}
+{"function": "same_error", "args": [1]}
+{"function": "nan_both", "args": [1]}
+{"function": "set_of", "args": [[3, 1, 2]]}
+{"function": "async_both", "args": [2]}
+{"function": "new_year", "args": [0]}
+{"function": "noisy", "args": [7]}
+{"function": "gives_function", "args": [1]}
+{"function": "identity", "args": [9007199254740993]}

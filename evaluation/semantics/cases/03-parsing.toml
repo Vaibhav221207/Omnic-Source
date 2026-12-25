@@ -1,0 +1,302 @@
+title = "Parsing numbers from text"
+intro = """
+Python's `int()` and `float()` accept a whole string or raise `ValueError`. JavaScript has three
+different parsers: `parseInt`/`parseFloat` read a prefix and ignore the rest, `Number()` and unary
+`+` read the whole string but turn empty or blank text into 0, and none of them raises: failure is
+`NaN`. Python also accepts underscores and any Unicode decimal digit; JavaScript does not.
+"""
+
+[[case]]
+id = "parsing.trailing-garbage"
+title = "Integer text with trailing characters"
+input = "\"12px\""
+python = '''int("12px")'''
+python_result = "raises ValueError"
+javascript = '''parseInt("12px")'''
+javascript_result = "number 12"
+why = "parseInt reads the longest valid prefix and ignores the rest; int() requires the whole string to be a number."
+ai_trap = "int(s) -> parseInt(s): validation that rejected bad input now accepts it."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#int", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/parseInt"]
+
+[[case]]
+id = "parsing.decimal-text-as-int"
+title = "Decimal text given to the integer parser"
+input = "\"3.9\""
+python = '''int("3.9")'''
+python_result = "raises ValueError"
+javascript = '''parseInt("3.9")'''
+javascript_result = "number 3"
+why = "int() of a string accepts only integer literals; parseInt stops at the dot."
+ai_trap = "Quantities typed as '3.9' are silently truncated instead of rejected."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#int", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/parseInt"]
+
+[[case]]
+id = "parsing.empty-string"
+title = "Empty text converted to a number"
+input = "\"\""
+python = '''float("")'''
+python_result = "raises ValueError"
+javascript = '''Number("")'''
+javascript_result = "number 0"
+why = "Number() maps empty (and whitespace-only) strings to 0. Python rejects them."
+ai_trap = "An empty form field becomes 0 instead of an error: a blank price is free."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#float", "https://tc39.es/ecma262/#sec-stringtonumber"]
+
+[[case]]
+id = "parsing.blank-string"
+title = "Whitespace-only text converted to a number"
+input = "\"   \""
+python = '''int("   ")'''
+python_result = "raises ValueError"
+javascript = '''+"   "'''
+javascript_result = "number 0"
+why = "StringToNumber trims whitespace and treats what is left (nothing) as 0."
+ai_trap = "Unary plus is a common 'quick int()' translation."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#int", "https://tc39.es/ecma262/#sec-stringtonumber"]
+
+[[case]]
+id = "parsing.underscores"
+title = "Digit separators in text"
+input = "\"1_000\""
+python = '''int("1_000")'''
+python_result = "int 1000"
+javascript = '''Number("1_000")'''
+javascript_result = "number NaN"
+why = "Python's int() and float() accept underscores between digits (PEP 515). JavaScript allows numeric separators only in source literals, not in Number()."
+ai_trap = "Config values like '10_000' parse in Python and become NaN in JavaScript."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#int", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/Number"]
+
+[[case]]
+id = "parsing.hex-prefix"
+title = "Hexadecimal text without a base"
+input = "\"0x1A\""
+python = '''int("0x1A")'''
+python_result = "raises ValueError"
+javascript = '''Number("0x1A")'''
+javascript_result = "number 26"
+why = "int() with the default base 10 rejects a 0x prefix (int(s, 0) or int(s, 16) accept it). Number() accepts 0x, 0o and 0b prefixes."
+ai_trap = "Input validation: Python rejects '0x1A' as a quantity, JavaScript reads 26."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#int", "https://tc39.es/ecma262/#sec-stringtonumber"]
+
+[[case]]
+id = "parsing.exponent-text-to-int"
+title = "Exponent text to an integer"
+input = "\"1e3\""
+python = '''int(float("1e3"))'''
+python_result = "int 1000"
+javascript = '''parseInt("1e3")'''
+javascript_result = "number 1"
+why = "parseInt does not understand exponents; it stops at 'e'."
+ai_trap = "Values that a spreadsheet or a JSON writer printed in exponent form."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#float", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/parseInt"]
+
+[[case]]
+id = "parsing.parseint-of-small-number"
+title = "parseInt used to truncate a number"
+input = "0.0000005"
+python = '''int(0.0000005)'''
+python_result = "int 0"
+javascript = '''parseInt(0.0000005)'''
+javascript_result = "number 5"
+why = "parseInt first converts its argument to a string, '5e-7', then reads the prefix '5'."
+ai_trap = "parseInt(x) as a translation of int(x) for numbers; use Math.trunc."
+severity = "high"
+contract = "real_difference"
+sources = ["https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/parseInt", "https://docs.python.org/3/library/functions.html#int"]
+
+[[case]]
+id = "parsing.infinity-spelling"
+title = "Infinity spelled in lower case"
+input = "\"infinity\""
+python = '''float("infinity")'''
+python_result = "float inf"
+javascript = '''Number("infinity")'''
+javascript_result = "number NaN"
+why = "Python accepts inf, infinity and nan in any case. JavaScript accepts exactly 'Infinity'."
+ai_trap = "Data exported by Python (which writes 'inf') is unreadable as a number in JavaScript."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#float", "https://tc39.es/ecma262/#sec-stringtonumber"]
+
+[[case]]
+id = "parsing.null-to-number"
+title = "None/null converted to a number"
+input = "None / null"
+python = '''float(None)'''
+python_result = "raises TypeError"
+javascript = '''Number(null)'''
+javascript_result = "number 0"
+why = "Number(null) is 0 (and Number(undefined) is NaN); float(None) is an error."
+ai_trap = "A missing value becomes 0 and is summed into totals."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#float", "https://tc39.es/ecma262/#sec-tonumber"]
+
+[[case]]
+id = "parsing.unicode-digits"
+title = "Non-ASCII digits"
+input = "\"٣\" (Arabic-Indic three)"
+python = '''int("٣")'''
+python_result = "int 3"
+javascript = '''Number("٣")'''
+javascript_result = "number NaN"
+why = "int() and float() accept any Unicode decimal digit (category Nd); JavaScript accepts only ASCII digits."
+ai_trap = "User input in Arabic, Persian or Devanagari digits, or full-width digits from Japanese keyboards."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#int", "https://tc39.es/ecma262/#sec-stringtonumber"]
+
+[[case]]
+id = "parsing.fullwidth-digits"
+title = "Full-width digits"
+input = "\"１２\""
+python = '''int("１２")'''
+python_result = "int 12"
+javascript = '''parseInt("１２")'''
+javascript_result = "number NaN"
+why = "Full-width digits are Unicode decimal digits; Python accepts them, JavaScript does not."
+ai_trap = "East Asian keyboard input."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#int", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/parseInt"]
+
+[[case]]
+id = "parsing.float-trailing-garbage"
+title = "Float text with trailing characters"
+input = "\"1.5kg\""
+python = '''float("1.5kg")'''
+python_result = "raises ValueError"
+javascript = '''parseFloat("1.5kg")'''
+javascript_result = "number 1.5"
+why = "parseFloat reads a prefix; float() needs the whole string."
+ai_trap = "Same as parseInt: silently accepts malformed input."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#float", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/parseFloat"]
+
+[[case]]
+id = "parsing.decimal-comma"
+title = "Decimal comma"
+input = "\"1,5\""
+python = '''float("1,5")'''
+python_result = "raises ValueError"
+javascript = '''parseFloat("1,5")'''
+javascript_result = "number 1"
+why = "Neither accepts a decimal comma, but parseFloat returns the prefix 1 instead of failing."
+ai_trap = "European number input silently loses its fraction."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#float", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/parseFloat"]
+
+[[case]]
+id = "parsing.big-integer-text"
+title = "Parsing a 16-digit integer"
+input = "\"9007199254740993\""
+python = '''int("9007199254740993")'''
+python_result = "int 9007199254740993"
+javascript = '''Number("9007199254740993")'''
+javascript_result = "number 9007199254740992"
+why = "Parsing into a double rounds to the nearest representable value."
+ai_trap = "Order numbers, account numbers and snowflake IDs read from text. Use BigInt(s) or keep strings."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#int", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER"]
+
+[[case]]
+id = "parsing.int-digit-limit"
+title = "Integer text with 5000 digits"
+input = "\"1\" * 5000"
+python = '''len(str(int("1" * 5000)))'''
+python_result = "raises ValueError"
+javascript = '''BigInt("1".repeat(5000)).toString().length'''
+javascript_result = "number 5000"
+why = "Since Python 3.11, int/str conversion of more than 4300 digits raises ValueError (a denial-of-service guard, sys.set_int_max_str_digits). BigInt has no such limit."
+ai_trap = "Rare in practice; matters for big-number and crypto code."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#int-max-str-digits", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/BigInt/BigInt"]
+
+[[case]]
+id = "parsing.is-numeric-check"
+title = "'Is this text a number?' on empty text"
+input = "\"\""
+python = '''"".isdigit()'''
+python_result = "bool False"
+javascript = '''!isNaN("")'''
+javascript_result = "boolean true"
+why = "isNaN converts its argument with Number(), and Number('') is 0, so the empty string counts as numeric."
+ai_trap = "`s.isdigit()` translated as `!isNaN(s)`: also accepts ' ', '1e5', '0x1F', '-3.5', 'Infinity'."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.isdigit", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/isNaN"]
+
+[[case]]
+id = "parsing.is-numeric-exponent"
+title = "'Is this text a number?' on exponent text"
+input = "\"1e5\""
+python = '''"1e5".isdigit()'''
+python_result = "bool False"
+javascript = '''!isNaN("1e5")'''
+javascript_result = "boolean true"
+why = "isdigit() accepts only digit characters; isNaN accepts anything Number() can parse."
+ai_trap = "Same as above; a digits-only rule is `/^\\d+$/` in JavaScript (and that one is ASCII-only)."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.isdigit", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/isNaN"]
+
+[[case]]
+id = "parsing.array-to-number"
+title = "A one-element list converted to a number"
+input = "[5]"
+python = '''int([5])'''
+python_result = "raises TypeError"
+javascript = '''Number([5])'''
+javascript_result = "number 5"
+why = "Number() converts an array via its string form '5'. Python refuses lists."
+ai_trap = "A field that is sometimes a list (from a query string parser) passes through as a number."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#int", "https://tc39.es/ecma262/#sec-tonumber"]
+
+[[case]]
+id = "parsing.parseint-radix-36"
+title = "parseInt with a radix reading words"
+input = "\"null\" in base 36"
+python = '''int(None, 36)'''
+python_result = "raises TypeError"
+javascript = '''parseInt(null, 36)'''
+javascript_result = "number 1112745"
+why = "parseInt converts any argument to text first, so the value null becomes the word 'null', a valid base-36 number. Python refuses None."
+ai_trap = "parseInt converts any argument to text first, so a missing value parses as a word."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#int", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/parseInt"]
+
+[[case]]
+id = "parsing.base-zero"
+title = "Base 0 / radix 0 with a leading zero"
+input = "\"010\""
+python = '''int("010", 0)'''
+python_result = "raises ValueError"
+javascript = '''parseInt("010", 0)'''
+javascript_result = "number 10"
+why = "int(s, 0) reads the base from the prefix like a Python literal, where '010' is invalid; parseInt treats radix 0 as 'not given' and reads base 10."
+ai_trap = "Generic 'parse with automatic base' code."
+severity = "low"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/functions.html#int", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/parseInt#radix"]

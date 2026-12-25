@@ -1,0 +1,7 @@
+{
+ "different": ["nan_vs_null", "negative_zero", "big_int", "undefined_key", "floor_div", "round_half",
+               "strip_text", "missing_key", "sorted_copy", "pair_of", "key_order", "later"],
+ "same": ["count", "whole_float", "same_object", "nothing", "same_error", "nan_both", "set_of",
+          "async_both", "new_year", "noisy"],
+ "incomplete": ["gives_function", "identity"]
+}

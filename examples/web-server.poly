@@ -1,0 +1,28 @@
+# A tiny website in one file, with no headers.
+# Run it, open the address it prints, and press Ctrl+C to stop it.
+
+import datetime
+shared["site"] = {
+    "title": "Omnic demo site",
+    "started": datetime.datetime.now().strftime("%H:%M:%S"),
+    "squares": [n * n for n in range(1, 6)],
+}
+print("Python prepared the data")
+
+const http = require("http");
+const port = Number(process.env.PORT || 8321);
+const page = () => `<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>${shared.site.title}</title></head>
+<body>
+  <h1>${shared.site.title}</h1>
+  <p>Python prepared this data at ${shared.site.started}. JavaScript is serving it.</p>
+  <ul>${shared.site.squares.map((n) => `<li>${n}</li>`).join("")}</ul>
+</body>
+</html>`;
+const server = http.createServer((request, response) => {
+  console.log("request:", request.url);
+  response.setHeader("Content-Type", "text/html; charset=utf-8");
+  response.end(page());
+});
+server.listen(port, "127.0.0.1", () => console.log(`Open http://127.0.0.1:${server.address().port}/`));

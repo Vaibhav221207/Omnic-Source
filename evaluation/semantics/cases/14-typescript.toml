@@ -1,0 +1,147 @@
+title = "TypeScript: types are erased at run time"
+intro = """
+Node 24 runs TypeScript by stripping the type annotations (no type checking, no tsconfig, and no
+syntax that needs code generation, such as `enum`). These cases run in that mode: a `typescript`
+observer strips the types with Node's own `module.stripTypeScriptTypes` and runs the rest as
+JavaScript. Every JavaScript trap therefore applies to TypeScript too; the extra danger is that
+the types make a translation look safer than it is. `number` cannot say `int`, casts do not
+convert, and `!` and `readonly` are promises the runtime never checks.
+"""
+
+[[case]]
+id = "typescript.cast-is-not-conversion"
+title = "A cast does not convert"
+input = "\"4\" treated as a number, plus 1"
+python = '''int("4") + 1'''
+python_result = "int 5"
+typescript = '''
+const x = "4" as unknown as number;
+result = x + 1;
+'''
+typescript_result = "string '41'"
+why = "`as` only tells the type checker what to believe; the value stays a string, and + concatenates."
+ai_trap = "Translating int(s) as a cast to satisfy the compiler."
+severity = "high"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#type-assertions", "https://docs.python.org/3/library/functions.html#int"]
+
+[[case]]
+id = "typescript.annotation-not-checked"
+title = "An annotation on parsed data"
+input = "JSON '\"4\"' annotated as number"
+python = '''int("4")'''
+python_result = "int 4"
+typescript = '''
+const x: number = JSON.parse('"4"');
+result = x;
+'''
+typescript_result = "string '4'"
+why = "JSON.parse returns any, so the annotation is accepted and never checked; at run time x is a string."
+ai_trap = "Python code that validated or converted input is ported as an annotation."
+severity = "high"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://nodejs.org/api/typescript.html#type-stripping", "https://docs.python.org/3/library/functions.html#int"]
+
+[[case]]
+id = "typescript.number-is-not-int"
+title = "`number` accepts fractions"
+input = "1.5 where an int was expected"
+python = '''isinstance(1.5, int)'''
+python_result = "bool False"
+typescript = '''
+const x: number = 1.5;
+result = typeof x === "number";
+'''
+typescript_result = "boolean true"
+why = "TypeScript has no integer type; a Python int annotation (or isinstance check) has no faithful type-level translation."
+ai_trap = "Replacing an isinstance(x, int) check by the parameter type number."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#the-primitives-string-number-and-boolean", "https://docs.python.org/3/library/functions.html#isinstance"]
+
+[[case]]
+id = "typescript.enum-not-runnable"
+title = "An enum under Node's type stripping"
+input = "Enum('C', 'A B') / enum C { A, B }"
+python = '''
+from enum import Enum
+C = Enum("C", "A B")
+result = C.A.value
+'''
+python_result = "int 1"
+typescript = '''
+enum C { A, B }
+result = C.A;
+'''
+typescript_result = "throws SyntaxError"
+why = "Node 24's default TypeScript mode only strips types; enum needs code generation and is rejected (ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX). Compiled with tsc it runs, but numbering starts at 0 where Python's functional Enum starts at 1."
+ai_trap = "Two traps in one: the port may not run under node at all, and when compiled its values are off by one."
+severity = "medium"
+contract = "real_difference"
+contract_note = "GPT's research claimed this runs and gives 0; that holds for tsc-compiled code, not for Node's type stripping."
+found_by = "GPT-6.3-astra"
+sources = ["https://nodejs.org/api/typescript.html#typescript-features", "https://docs.python.org/3/howto/enum.html#functional-api"]
+
+[[case]]
+id = "typescript.optional-versus-undefined"
+title = "An optional property set to undefined"
+input = "{x?: number} with x = undefined"
+python = '''"x" in {}'''
+python_result = "bool False"
+typescript = '''
+const a: { x?: number } = {};
+a.x = undefined;
+result = Object.hasOwn(a, "x");
+'''
+typescript_result = "boolean true"
+why = "Without exactOptionalPropertyTypes, `x?: number` allows an explicit undefined, which creates the key. 'Missing' and 'present but undefined' look the same to the type checker but not to `in`, Object.keys or JSON."
+ai_trap = "Python code that distinguished a missing key from None."
+severity = "medium"
+contract = "real_difference"
+contract_note = "The two booleans differ: the property exists on one side only."
+found_by = "GPT-6.3-astra"
+sources = ["https://www.typescriptlang.org/tsconfig/#exactOptionalPropertyTypes", "https://docs.python.org/3/reference/expressions.html#membership-test-operations"]
+
+[[case]]
+id = "typescript.non-null-assertion"
+title = "The ! assertion on a missing value"
+input = "a.x! + 1 where x is missing"
+python = '''{}["x"] + 1'''
+python_result = "raises KeyError"
+typescript = '''
+const a: { x?: number } = {};
+result = a.x! + 1;
+'''
+typescript_result = "number NaN"
+why = "`!` is erased; it does not check anything at run time. undefined + 1 is NaN."
+ai_trap = "Using ! to silence the compiler where Python raised KeyError."
+severity = "high"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#non-null-assertion-operator-postfix-", "https://docs.python.org/3/library/exceptions.html#KeyError"]
+
+[[case]]
+id = "typescript.readonly-erased"
+title = "readonly is not enforced at run time"
+input = "a tuple versus a readonly array"
+python = '''
+a = (1,)
+a[0] = 2
+result = a
+'''
+python_result = "raises TypeError"
+typescript = '''
+const a: readonly number[] = [1];
+(a as number[])[0] = 2;
+result = a;
+'''
+typescript_result = "object [ 2 ]"
+why = "Tuples are immutable at run time; readonly is a compile-time promise that a cast (or any JavaScript caller) breaks. Object.freeze is the runtime equivalent."
+ai_trap = "tuple -> readonly array."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://www.typescriptlang.org/docs/handbook/2/objects.html#readonly-properties", "https://docs.python.org/3/library/stdtypes.html#tuple"]

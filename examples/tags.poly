@@ -1,0 +1,5 @@
+shared["count"] = 7 // 2  # py
+print("Python floor division gives", shared["count"])
+
+shared["text"] = "7" + 2  // js
+console.log("JavaScript joins text and number:", shared.text);

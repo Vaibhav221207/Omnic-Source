@@ -1,0 +1,3 @@
+print("Python counts first")
+shared["count"] = 7 // 2
+console.log("JavaScript reads", shared.count);

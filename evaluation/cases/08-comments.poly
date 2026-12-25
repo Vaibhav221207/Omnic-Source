@@ -1,0 +1,9 @@
+# Collect scores in Python.
+scores = [70, 85, 90]  # three students
+shared["scores"] = scores
+
+// Curve them in JavaScript.
+shared.curved = shared.scores.map((s) => s + 5); // add five
+/* A block comment
+   over two lines. */
+console.log(shared.curved.join(", "));

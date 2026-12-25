@@ -1,0 +1,7 @@
+const readings = [21.5, 19.0, 23.25, 22.0];
+const max = Math.max(...readings);
+shared.readings = readings;
+shared.max = max;
+
+average = sum(shared["readings"]) / len(shared["readings"])
+print(f"max {shared['max']} average {average:.2f}")

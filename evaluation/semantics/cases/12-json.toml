@@ -1,0 +1,412 @@
+title = "JSON serialisation and parsing"
+intro = """
+JSON is where most cross-language comparisons go wrong, because it is the usual bridge. Python's
+`json.dumps` writes `NaN` and `Infinity` (invalid JSON), puts spaces after `,` and `:`, escapes
+non-ASCII by default and refuses sets and dates. `JSON.stringify` turns `NaN`, `Infinity` and `-0`
+into `null` and `0`, drops `undefined`, writes `Map` and `Set` as `{}`, and throws for `BigInt`.
+`JSON.parse` reads every number as a double. A comparator that converts both sides to JSON
+inherits all of this.
+"""
+
+[[case]]
+id = "json.nan-and-infinity"
+title = "Serialising NaN and -Infinity"
+input = "[nan, -inf]"
+python = '''
+import json
+result = json.dumps([float("nan"), float("-inf")])
+'''
+python_result = "str '[NaN, -Infinity]'"
+javascript = '''JSON.stringify([NaN, -Infinity])'''
+javascript_result = "string '[null,null]'"
+why = "Python writes the non-standard tokens NaN and Infinity (allow_nan=True by default); JSON.stringify writes null for non-finite numbers."
+ai_trap = "The bug behind the Anthropic migration kit's 12 false differences: a JSON-based comparator reports NaN versus null. Also: Python's output is not valid JSON for other parsers."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/json.html#infinite-and-nan-number-values", "https://tc39.es/ecma262/#sec-serializejsonproperty"]
+
+[[case]]
+id = "json.separators"
+title = "Default spacing"
+input = "{'a': [1, 2]}"
+python = '''
+import json
+result = json.dumps({"a": [1, 2]})
+'''
+python_result = '''str '{"a": [1, 2]}''''
+javascript = '''JSON.stringify({a: [1, 2]})'''
+javascript_result = '''string '{"a":[1,2]}''''
+why = "json.dumps uses ', ' and ': ' as separators unless separators=(',', ':') is given; JSON.stringify writes no spaces."
+ai_trap = "Hashes, signatures, ETags and cache keys computed from JSON text never match."
+severity = "high"
+contract = "real_difference"
+contract_note = "The outputs are text, and the texts differ, so this is a real difference in what the program produces. If only a machine reads the text, compare the parsed values instead."
+sources = ["https://docs.python.org/3/library/json.html#json.dumps", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify"]
+
+[[case]]
+id = "json.ensure-ascii"
+title = "Non-ASCII text"
+input = "\"\u00e9\""
+python = '''
+import json
+result = json.dumps("\u00e9")
+'''
+python_result = '''str '"\\u00e9"''''
+javascript = '''JSON.stringify("\u00e9")'''
+javascript_result = '''string '"\u00e9"''''
+why = "json.dumps escapes every non-ASCII character as \\uXXXX by default (ensure_ascii=True); JSON.stringify writes the character itself. (In the JavaScript result, \\u00e9 is the observer's escape for one character.)"
+ai_trap = "Byte-level comparisons, Content-Length and signatures differ for any accented text."
+severity = "high"
+contract = "real_difference"
+contract_note = "The outputs are text, and the texts differ, so this is a real difference in what the program produces. If only a machine reads the text, compare the parsed values instead."
+sources = ["https://docs.python.org/3/library/json.html#json.dumps", "https://tc39.es/ecma262/#sec-quotejsonstring"]
+
+[[case]]
+id = "json.negative-zero"
+title = "Serialising negative zero"
+input = "-0.0"
+python = '''
+import json
+result = json.dumps(-0.0)
+'''
+python_result = "str '-0.0'"
+javascript = '''JSON.stringify(-0)'''
+javascript_result = "string '0'"
+why = "Number-to-string drops the sign of zero, so JSON.stringify writes 0."
+ai_trap = "A comparator that goes through JSON cannot see -0."
+severity = "low"
+contract = "real_difference"
+contract_note = "The outputs are text, and the texts differ, so this is a real difference in what the program produces. If only a machine reads the text, compare the parsed values instead; then negative_zero_equal applies."
+sources = ["https://docs.python.org/3/library/json.html#json.dumps", "https://tc39.es/ecma262/#sec-numeric-types-number-tostring"]
+
+[[case]]
+id = "json.whole-float"
+title = "Serialising a whole-valued float"
+input = "5.0"
+python = '''
+import json
+result = json.dumps(5.0)
+'''
+python_result = "str '5.0'"
+javascript = '''JSON.stringify(5.0)'''
+javascript_result = "string '5'"
+why = "Python keeps the float's repr; JavaScript has no float type."
+ai_trap = "JSON consumers that type-check (Go, Rust, JSON Schema 'integer') accept one side and reject the other."
+severity = "medium"
+contract = "real_difference"
+contract_note = "The outputs are text, and the texts differ, so this is a real difference in what the program produces. If only a machine reads the text, compare the parsed values instead; then int_float_equal applies."
+sources = ["https://docs.python.org/3/library/json.html#json.dumps", "https://tc39.es/ecma262/#sec-numeric-types-number-tostring"]
+
+[[case]]
+id = "json.undefined-dropped"
+title = "A missing value in an object"
+input = "{'a': None} / {a: undefined}"
+python = '''
+import json
+result = json.dumps({"a": None})
+'''
+python_result = '''str '{"a": null}''''
+javascript = '''JSON.stringify({a: undefined})'''
+javascript_result = "string '{}'"
+why = "JSON.stringify omits properties whose value is undefined (or a function or symbol); in an array they become null."
+ai_trap = "A field present as null in Python output is absent in the port's output; schema checks and key counts differ."
+severity = "high"
+contract = "real_difference"
+contract_note = "The outputs are text, and the texts differ, so this is a real difference in what the program produces. If only a machine reads the text, compare the parsed values instead; then missing_equals_null applies."
+sources = ["https://docs.python.org/3/library/json.html#json.dumps", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify#description"]
+
+[[case]]
+id = "json.big-integer-parse"
+title = "Parsing a large integer"
+input = "\"9007199254740993\""
+python = '''
+import json
+result = json.loads("9007199254740993")
+'''
+python_result = "int 9007199254740993"
+javascript = '''JSON.parse("9007199254740993")'''
+javascript_result = "number 9007199254740992"
+why = "JSON.parse reads every number as a double. Python parses integers exactly."
+ai_trap = "IDs from APIs (snowflake IDs, database keys). Use a reviver with context.source (ES2025) or keep IDs as strings."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/json.html#json.loads", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/parse"]
+
+[[case]]
+id = "json.float-parse-type"
+title = "Parsing 1.0"
+input = "\"1.0\""
+python = '''
+import json
+result = json.loads("1.0")
+'''
+python_result = "float 1.0"
+javascript = '''JSON.parse("1.0")'''
+javascript_result = "number 1"
+why = "Python keeps the distinction between 1 and 1.0 from the text; JavaScript cannot."
+ai_trap = "Round trips through JavaScript turn 1.0 into 1."
+severity = "low"
+contract = "text_form_ignored"
+contract_note = "The values are the same; only how each language prints or names them differs, so a value comparison (omnic verify) reports nothing."
+sources = ["https://docs.python.org/3/library/json.html#json.loads", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/parse"]
+
+[[case]]
+id = "json.integer-key-order"
+title = "Key order in JSON output"
+input = "{'b': 1, '1': 2}"
+python = '''
+import json
+result = json.dumps({"b": 1, "1": 2}, separators=(",", ":"))
+'''
+python_result = '''str '{"b":1,"1":2}''''
+javascript = '''JSON.stringify({b: 1, "1": 2})'''
+javascript_result = '''string '{"1":2,"b":1}''''
+why = "Object property order puts integer-like keys first (see collections.integer-keys-reordered); dicts keep insertion order. Same separators here, so only the order differs."
+ai_trap = "Canonical JSON for signing; diff-based tests on JSON output."
+severity = "high"
+contract = "real_difference"
+contract_note = "The outputs are text, and the texts differ, so this is a real difference in what the program produces. If only a machine reads the text, compare the parsed values instead; then key_order_ignored applies."
+sources = ["https://docs.python.org/3/library/json.html#json.dumps", "https://tc39.es/ecma262/#sec-ordinaryownpropertykeys"]
+
+[[case]]
+id = "json.map-becomes-empty"
+title = "Serialising a dict translated as a Map"
+input = "{1: 'a'} / new Map([[1, 'a']])"
+python = '''
+import json
+result = json.dumps({1: "a"})
+'''
+python_result = '''str '{"1": "a"}''''
+javascript = '''JSON.stringify(new Map([[1, "a"]]))'''
+javascript_result = "string '{}'"
+why = "A Map has no own enumerable properties, so it serialises as {}. Python converts int keys to strings."
+ai_trap = "Translating dicts with non-string keys as Maps, then sending them as JSON: data silently vanishes."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/json.html#json.dumps", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify"]
+
+[[case]]
+id = "json.set"
+title = "Serialising a set"
+input = "{1, 2}"
+python = '''
+import json
+result = json.dumps({1, 2})
+'''
+python_result = "raises TypeError"
+javascript = '''JSON.stringify(new Set([1, 2]))'''
+javascript_result = "string '{}'"
+why = "Python refuses sets; JavaScript serialises a Set as an empty object."
+ai_trap = "Loud in Python, silent data loss in JavaScript."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/json.html#json.JSONEncoder.default", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify"]
+
+[[case]]
+id = "json.date"
+title = "Serialising a date"
+input = "1970-01-01T00:00Z"
+python = '''
+import json
+from datetime import datetime, timezone
+result = json.dumps(datetime(1970, 1, 1, tzinfo=timezone.utc))
+'''
+python_result = "raises TypeError"
+javascript = '''JSON.stringify(new Date(0))'''
+javascript_result = '''string '"1970-01-01T00:00:00.000Z"''''
+why = "Date has a toJSON method returning its ISO string; Python's encoder does not know datetime."
+ai_trap = "The Python side needs default=str or .isoformat(), which then produces different text (see dates.iso-text)."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/json.html#json.JSONEncoder.default", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/toJSON"]
+
+[[case]]
+id = "json.bigint"
+title = "Serialising a BigInt"
+input = "10n"
+python = '''
+import json
+result = json.dumps({"n": 10})
+'''
+python_result = '''str '{"n": 10}''''
+javascript = '''JSON.stringify({n: 10n})'''
+javascript_result = "throws TypeError"
+why = "JSON.stringify throws for BigInt unless BigInt.prototype.toJSON is defined."
+ai_trap = "Switching to BigInt for exactness breaks serialisation."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/json.html#json.dumps", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/BigInt#use_within_json"]
+
+[[case]]
+id = "json.parse-nan-literal"
+title = "Parsing the token NaN"
+input = "\"NaN\""
+python = '''
+import json
+result = json.loads("NaN")
+'''
+python_result = "float nan"
+javascript = '''JSON.parse("NaN")'''
+javascript_result = "throws SyntaxError"
+why = "Python's decoder accepts NaN, Infinity and -Infinity by default; standard JSON does not."
+ai_trap = "Files written by Python's json.dumps cannot be read by JavaScript."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/json.html#json.loads", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/parse"]
+
+[[case]]
+id = "json.proto-key-copy"
+title = "A __proto__ key copied with Object.assign"
+input = "'{\"__proto__\": {\"x\": 1}}'"
+python = '''
+import json
+data = json.loads('{"__proto__": {"x": 1}}')
+copy = {**data}
+result = copy.get("x")
+'''
+python_result = "NoneType None"
+javascript = '''
+const data = JSON.parse('{"__proto__": {"x": 1}}');
+const copy = Object.assign({}, data);
+result = copy.x;
+'''
+javascript_result = "number 1"
+why = "JSON.parse creates an own property named __proto__, but Object.assign copies it through the __proto__ setter, so the copy's prototype becomes {x: 1}. ({...data} would define it as an own key instead.)"
+ai_trap = "Merging parsed JSON into defaults is a classic prototype-pollution path; Python dicts have no prototype."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/json.html#json.loads", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/assign"]
+
+[[case]]
+id = "json.huge-integer"
+title = "Parsing an integer with 5000 digits"
+input = "\"1\" * 5000"
+python = '''
+import json
+result = json.loads("1" * 5000)
+'''
+python_result = "raises ValueError"
+javascript = '''JSON.parse("1".repeat(5000))'''
+javascript_result = "number Infinity"
+why = "Python's int conversion limit (4300 digits) applies to json.loads; JavaScript overflows to Infinity."
+ai_trap = "Rare, but both are silent or late failures in different places."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#int-max-str-digits", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/parse"]
+
+[[case]]
+id = "json.tuple-roundtrip"
+title = "A tuple after a round trip"
+input = "(1, 2)"
+python = '''
+import json
+result = json.loads(json.dumps((1, 2)))
+'''
+python_result = "list [1, 2]"
+javascript = '''JSON.parse(JSON.stringify([1, 2]))'''
+javascript_result = "object [ 1, 2 ]"
+why = "JSON has no tuple; Python reads a JSON array back as a list, so `== (1, 2)` becomes False after a round trip."
+ai_trap = "Values cached or sent through JSON change type in Python."
+severity = "low"
+contract = "text_form_ignored"
+contract_note = "The values are the same; only how each language prints or names them differs, so a value comparison (omnic verify) reports nothing."
+sources = ["https://docs.python.org/3/library/json.html#py-to-json-table", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/parse"]
+
+[[case]]
+id = "json.sort-keys"
+title = "sort_keys=True"
+input = "{'b': 0, 'a': 1}"
+python = '''
+import json
+result = json.dumps({"b": 0, "a": 1}, sort_keys=True, separators=(",", ":"))
+'''
+python_result = '''str '{"a":1,"b":0}''''
+javascript = '''JSON.stringify({b: 0, a: 1})'''
+javascript_result = '''string '{"b":0,"a":1}''''
+why = "JSON.stringify has no option to sort keys; a replacer or a sorted copy is needed."
+ai_trap = "Canonical JSON used for hashing or caching."
+severity = "medium"
+contract = "real_difference"
+contract_note = "The outputs are text, and the texts differ, so this is a real difference in what the program produces. If only a machine reads the text, compare the parsed values instead; then key_order_ignored applies."
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/json.html#json.dumps", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify"]
+
+[[case]]
+id = "json.duplicate-key-output"
+title = "1 and '1' as keys in JSON output"
+input = "{1: 1, '1': 2}"
+python = '''
+import json
+result = json.dumps({1: 1, "1": 2}, separators=(",", ":"))
+'''
+python_result = '''str '{"1":1,"1":2}''''
+javascript = '''JSON.stringify({1: 1, "1": 2})'''
+javascript_result = '''string '{"1":2}''''
+why = "json.dumps converts the int key to text without checking for a clash, so it writes the same key twice. JavaScript had only one key to begin with."
+ai_trap = "Readers of Python's output keep one of the two values, depending on the parser."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/json.html#json.dumps", "https://tc39.es/ecma262/#sec-json.stringify"]
+
+[[case]]
+id = "json.circular-reference"
+title = "Serialising a list that contains itself"
+input = "a = []; a.append(a)"
+python = '''
+import json
+a = []
+a.append(a)
+result = json.dumps(a)
+'''
+python_result = "raises ValueError"
+javascript = '''
+const a = [];
+a.push(a);
+result = JSON.stringify(a);
+'''
+javascript_result = "throws TypeError"
+why = "Both refuse, with different error kinds."
+ai_trap = "Error handling that catches a specific kind (except ValueError / instanceof TypeError)."
+severity = "low"
+contract = "error_kinds_mapped"
+contract_note = "A contract can map ValueError to TypeError for this operation."
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/json.html#json.dumps", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Errors/Cyclic_object_value"]
+
+[[case]]
+id = "json.parse-error-kind"
+title = "Parsing invalid JSON"
+input = "\"[1,]\""
+python = '''
+import json
+result = json.loads("[1,]")
+'''
+python_result = "raises JSONDecodeError"
+javascript = '''JSON.parse("[1,]")'''
+javascript_result = "throws SyntaxError"
+why = "Both reject a trailing comma. JSONDecodeError is a subclass of ValueError; JavaScript throws SyntaxError."
+ai_trap = "except ValueError -> catch (e) { if (e instanceof TypeError) ... }"
+severity = "low"
+contract = "error_kinds_mapped"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/json.html#json.JSONDecodeError", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/parse"]
+
+[[case]]
+id = "json.invalid-date"
+title = "Serialising an invalid date"
+input = "a date parsed from \"bad\""
+python = '''
+import json
+from datetime import date
+result = json.dumps(date.fromisoformat("bad").isoformat())
+'''
+python_result = "raises ValueError"
+javascript = '''JSON.stringify(new Date("bad"))'''
+javascript_result = "string 'null'"
+why = "Python fails at the parse. An Invalid Date's toJSON returns null, so the error turns into a null field."
+ai_trap = "Bad input dates become nulls in stored or sent data."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/datetime.html#datetime.date.fromisoformat", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/toJSON"]

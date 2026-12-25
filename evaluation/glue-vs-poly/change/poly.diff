@@ -1,0 +1,205 @@
+diff --git a/app.poly b/app.poly
+index 3c189c0..2a4a5ca 100644
+--- a/app.poly
++++ b/app.poly
+@@ -9,6 +9,8 @@ from collections import defaultdict
+ db = sqlite3.connect("expenses.sqlite3")
+ db.execute("CREATE TABLE IF NOT EXISTS expenses (id INTEGER PRIMARY KEY, amount TEXT NOT NULL, category TEXT NOT NULL, day TEXT NOT NULL)")
+ db.execute("CREATE INDEX IF NOT EXISTS expenses_day ON expenses(day)")
++if not any(column[1] == "note" for column in db.execute("PRAGMA table_info(expenses)")):
++    db.execute("ALTER TABLE expenses ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+ 
+ def reject_constant(token):
+     raise ValueError("Invalid JSON number")
+@@ -26,10 +28,14 @@ def record_expense(body):
+     category = item.get("category")
+     if not isinstance(category, str) or not category.strip():
+         return {"error": "Enter a category"}
++    note = item.get("note", "")
++    if not isinstance(note, str) or len(note.strip()) > 200:
++        return {"error": "Note must be text of at most 200 characters"}
+     try:
+         category.encode("utf-8")
++        note.encode("utf-8")
+     except UnicodeEncodeError:
+-        return {"error": "Invalid category text"}
++        return {"error": "Invalid category or note text"}
+     day = item.get("date")
+     try:
+         if not isinstance(day, str) or date.fromisoformat(day).isoformat() != day:
+@@ -37,8 +43,8 @@ def record_expense(body):
+     except ValueError:
+         return {"error": "Enter a valid date in YYYY-MM-DD format"}
+     with db:
+-        row = db.execute("INSERT INTO expenses(amount, category, day) VALUES (?, ?, ?)",
+-                         (str(amount), category.strip(), day))
++        row = db.execute("INSERT INTO expenses(amount, category, day, note) VALUES (?, ?, ?, ?)",
++                         (str(amount), category.strip(), day, note.strip()))
+     return {"id": row.lastrowid}
+ 
+ def money(value):
+@@ -46,12 +52,34 @@ def money(value):
+         context.prec = max(28, value.adjusted() + 4)
+         return float(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+ 
+-def monthly_summary(month):
+-    if not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", month) or month.startswith("0000"):
++def delete_expense(key):
++    if not re.fullmatch(r"[0-9]+", key):
++        return False
++    key = key.lstrip("0")
++    if not key or len(key) > 19 or int(key) > 9223372036854775807:
++        return False
++    with db:
++        return db.execute("DELETE FROM expenses WHERE id = ?", (int(key),)).rowcount == 1
++
++def valid_month(month):
++    return bool(re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", month)) and not month.startswith("0000")
++
++def monthly_expenses(month):
++    if not valid_month(month):
++        return {"error": "Enter a valid month in YYYY-MM format"}
++    rows = db.execute("SELECT id, amount, category, day, note FROM expenses WHERE day BETWEEN ? AND ? ORDER BY day, id",
++                      (month + "-01", month + "-31"))
++    return [{"id": key, "amount": float(raw), "category": category, "date": day, "note": note}
++            for key, raw, category, day, note in rows]
++
++def monthly_summary(month, selected):
++    if not valid_month(month):
+         return {"error": "Enter a valid month in YYYY-MM format"}
+     amounts = []
+     totals = defaultdict(Decimal)
+     for raw, category in db.execute("SELECT amount, category FROM expenses WHERE day BETWEEN ? AND ?", (month + "-01", month + "-31")):
++        if selected is not None and category != selected:
++            continue
+         amount = Decimal(raw)
+         amounts.append(amount)
+         totals[category] += amount
+@@ -85,6 +113,12 @@ dd { margin:0; font-size:20px; font-weight:600; overflow-wrap:anywhere }
+ #total { font-size:34px; letter-spacing:-.04em; margin-bottom:8px }
+ #categories div { display:flex; justify-content:space-between; gap:12px; border-top:1px solid #dedfd6; padding:10px 0; overflow-wrap:anywhere }
+ dd,strong { font-variant-numeric:tabular-nums }
++#ledger { grid-column:1/-1 }
++#expenses article { display:flex; align-items:center; gap:16px; border-top:1px solid #dedfd6; padding:14px 0 }
++#expenses div { flex:1; min-width:0; overflow-wrap:anywhere; white-space:pre-wrap }
++#expenses small { display:block; color:#46615a }
++#expenses button { width:auto; margin:0; padding:8px 12px; font-size:14px; background:#fff0ed; color:#943321 }
++#expenses button:hover { background:#ffded8 }
+ @media(max-width:680px) { main { grid-template-columns:1fr; margin:24px auto } }
+ </style>
+ </head>
+@@ -97,6 +131,7 @@ dd,strong { font-variant-numeric:tabular-nums }
+ <label>Amount<input name="amount" type="number" min="0.01" step="0.01" placeholder="0.00" required></label>
+ <label>Category<input name="category" placeholder="e.g. Travel" required></label>
+ <label>Date<input name="date" type="date" required></label>
++<label>Note (optional)<input name="note" placeholder="Up to 200 characters"></label>
+ <button>Add expense</button>
+ </form>
+ <p id="status" role="status"></p>
+@@ -108,6 +143,11 @@ dd,strong { font-variant-numeric:tabular-nums }
+ <h3>By category</h3>
+ <div id="categories"></div>
+ </section>
++<section id="ledger">
++<h2>Monthly expenses</h2>
++<div id="expenses"></div>
++<p id="deleteStatus" role="status"></p>
++</section>
+ </main>
+ <script>
+ const get = id => document.getElementById(id);
+@@ -118,13 +158,54 @@ form.elements.date.value = new Date(now - now.getTimezoneOffset()*60000).toISOSt
+ month.value = form.elements.date.value.slice(0,7);
+ const format = value => value.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+ let version = 0;
++function showExpenses(items) {
++  const list = get('expenses');
++  list.replaceChildren();
++  if (!items.length) list.textContent = 'No expenses this month.';
++  for (const item of items) {
++    const row = document.createElement('article');
++    const details = document.createElement('div');
++    const date = document.createElement('small');
++    date.textContent = item.date;
++    details.append(date, item.category);
++    if (item.note) {
++      const note = document.createElement('small');
++      note.textContent = item.note;
++      details.append(note);
++    }
++    const amount = document.createElement('strong');
++    amount.textContent = format(item.amount);
++    const remove = document.createElement('button');
++    remove.textContent = 'Delete';
++    remove.onclick = async () => {
++      remove.disabled = true;
++      try {
++        const response = await fetch('/api/expenses/' + item.id, {method:'DELETE'});
++        if (!response.ok) throw Error((await response.json()).error);
++        await refresh();
++      } catch (error) {
++        get('deleteStatus').textContent = error.message;
++        remove.disabled = false;
++      }
++    };
++    row.append(details, amount, remove);
++    list.append(row);
++  }
++}
++async function loadMonth(path, query) {
++  const response = await fetch(path + query);
++  const data = await response.json();
++  if (!response.ok) throw Error(data.error);
++  return data;
++}
+ async function refresh() {
+   const current = ++version;
++  get('deleteStatus').textContent = '';
+   try {
+-    const response = await fetch('/api/summary?month=' + encodeURIComponent(month.value));
+-    const data = await response.json();
++    const query = '?month=' + encodeURIComponent(month.value);
++    const [data, items] = await Promise.all([loadMonth('/api/summary',query), loadMonth('/api/expenses',query)]);
+     if (current !== version) return;
+-    if (!response.ok) throw Error(data.error);
++    showExpenses(items);
+     get('total').textContent = format(data.total);
+     get('median').textContent = format(data.median);
+     get('count').textContent = data.count;
+@@ -141,6 +222,7 @@ async function refresh() {
+     if (current !== version) return;
+     for (const id of ['total','median','count']) get(id).textContent = '-';
+     get('categories').textContent = error.message;
++    get('expenses').textContent = error.message;
+   }
+ }
+ month.onchange = refresh;
+@@ -156,6 +238,7 @@ form.onsubmit = async event => {
+     if (!response.ok) throw Error(result.error);
+     month.value = item.date.slice(0,7);
+     form.elements.amount.value = '';
++    form.elements.note.value = '';
+     get('status').textContent = 'Expense added.';
+     await refresh();
+   } catch (error) {
+@@ -188,9 +271,18 @@ const server = http.createServer(async (req, res) => {
+       const result = await python.record_expense(body);
+       return reply(res, result.error ? 400 : 201, result);
+     }
+-    if (req.method === "GET" && url.pathname === "/api/summary") {
++    if (req.method === "DELETE" && url.pathname.startsWith("/api/expenses/")) {
++      const deleted = await python.delete_expense(url.pathname.slice("/api/expenses/".length));
++      if (!deleted) return reply(res, 404, {error: "Expense not found"});
++      res.writeHead(204);
++      return res.end();
++    }
++    if (req.method === "GET" && ["/api/summary", "/api/expenses"].includes(url.pathname)) {
+       const months = url.searchParams.getAll("month");
+-      const result = await python.monthly_summary(months.length === 1 ? months[0] : "");
++      const month = months.length === 1 ? months[0] : "";
++      const result = url.pathname === "/api/summary"
++        ? await python.monthly_summary(month, url.searchParams.get("category"))
++        : await python.monthly_expenses(month);
+       return reply(res, result.error ? 400 : 200, result);
+     }
+     reply(res, 404, {error: "Not found"});

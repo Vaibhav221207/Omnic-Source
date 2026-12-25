@@ -1,0 +1,350 @@
+title = "Rounding and number formatting"
+intro = """
+Python's `round()` rounds half to even and returns an `int`; `Math.round` rounds half toward
+plus infinity; `toFixed` picks the larger candidate on an exact tie. Number-to-text conversion
+also differs: Python's `repr` switches to exponent form at 1e16 and below 1e-4, JavaScript at
+1e21 and below 1e-6, and `str(5.0)` keeps the `.0` that `String(5.0)` cannot.
+"""
+
+[[case]]
+id = "rounding.half-to-even"
+title = "round() of an exact half"
+input = "2.5"
+python = '''round(2.5)'''
+python_result = "int 2"
+javascript = '''Math.round(2.5)'''
+javascript_result = "number 3"
+why = "Python rounds ties to the even neighbour (banker's rounding); Math.round rounds ties up."
+ai_trap = "round -> Math.round is the most common mechanical mapping; it differs on every exact .5."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#round", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/round"]
+
+[[case]]
+id = "rounding.negative-half"
+title = "round() of a negative half"
+input = "-1.5"
+python = '''round(-1.5)'''
+python_result = "int -2"
+javascript = '''Math.round(-1.5)'''
+javascript_result = "number -1"
+why = "Math.round rounds ties toward plus infinity, so -1.5 becomes -1; Python goes to the even -2. A 'round half away from zero' helper gives -2 here but 3 for 2.5."
+ai_trap = "Writing `Math.sign(x) * Math.round(Math.abs(x))` to fix negatives: still not half-to-even."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#round", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/round"]
+
+[[case]]
+id = "rounding.negative-zero"
+title = "Rounding a small negative number"
+input = "-0.4"
+python = '''round(-0.4)'''
+python_result = "int 0"
+javascript = '''Math.round(-0.4)'''
+javascript_result = "number -0"
+why = "round() with one argument returns an int, which has no sign for zero. Math.round keeps the sign: -0."
+ai_trap = "Invisible until the value is divided into or formatted with Object.is or a strict comparator."
+severity = "low"
+contract = "negative_zero_equal"
+sources = ["https://docs.python.org/3/library/functions.html#round", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/round"]
+
+[[case]]
+id = "rounding.ndigits-exact-tie"
+title = "Rounding to 2 places on an exact binary tie"
+input = "0.125 to 2 places"
+python = '''round(0.125, 2)'''
+python_result = "float 0.12"
+javascript = '''Number((0.125).toFixed(2))'''
+javascript_result = "number 0.13"
+why = "0.125 is exactly representable, so it is a true tie. Python rounds it to even; toFixed picks the larger value on a tie."
+ai_trap = "`round(x, 2)` translated as `Number(x.toFixed(2))` or `Math.round(x * 100) / 100`; both round ties up."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#round", "https://tc39.es/ecma262/#sec-number.prototype.tofixed"]
+
+[[case]]
+id = "rounding.format-two-places-tie"
+title = "Formatting to 2 decimals on a tie"
+input = "0.125"
+python = '''f"{0.125:.2f}"'''
+python_result = "str '0.12'"
+javascript = '''(0.125).toFixed(2)'''
+javascript_result = "string '0.13'"
+why = "Python's format uses round-half-even on the exact binary value; toFixed rounds a tie up."
+ai_trap = "Prices and invoices printed with f'{x:.2f}' versus toFixed(2) differ by a cent on ties."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/string.html#format-specification-mini-language", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/toFixed"]
+
+[[case]]
+id = "rounding.format-zero-places"
+title = "Formatting with no decimals"
+input = "2.5"
+python = '''f"{2.5:.0f}"'''
+python_result = "str '2'"
+javascript = '''(2.5).toFixed(0)'''
+javascript_result = "string '3'"
+why = "Same tie rule with zero decimals."
+ai_trap = "Whole-unit display (percentages, scores) differs on halves."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/string.html#format-specification-mini-language", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/toFixed"]
+
+[[case]]
+id = "rounding.decimal-quantize"
+title = "Decimal rounding translated to float arithmetic"
+input = "1.015 to cents"
+python = '''
+from decimal import Decimal
+result = Decimal("1.015").quantize(Decimal("0.01"))
+'''
+python_result = "Decimal Decimal('1.02')"
+javascript = '''Math.round(1.015 * 100) / 100'''
+javascript_result = "number 1.01"
+why = "Decimal holds 1.015 exactly and rounds the tie half-even to 1.02. The double nearest 1.015 is slightly below it, so 1.015 * 100 is 101.49999999999999. The error goes both ways: for 1.045 Decimal gives 1.04 and the float formula 1.05."
+ai_trap = "Replacing Decimal with number because JavaScript has no decimal type. Use integer minor units or a decimal library."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/decimal.html#decimal.Decimal.quantize", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/round"]
+
+[[case]]
+id = "rounding.negative-ndigits"
+title = "Rounding to hundreds"
+input = "1250 to the nearest 100"
+python = '''round(1250, -2)'''
+python_result = "int 1200"
+javascript = '''Math.round(1250 / 100) * 100'''
+javascript_result = "number 1300"
+why = "Negative ndigits rounds to tens, hundreds, ... and still uses half-to-even, and returns an int for an int argument."
+ai_trap = "Same tie difference, now in whole numbers where nobody expects one."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#round", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/round"]
+
+[[case]]
+id = "rounding.tofixed-large"
+title = "toFixed on a very large number"
+input = "1e21 with 2 decimals"
+python = '''f"{1e21:.2f}"'''
+python_result = "str '1000000000000000000000.00'"
+javascript = '''(1e21).toFixed(2)'''
+javascript_result = "string '1e+21'"
+why = "toFixed falls back to exponent notation for values of 1e21 or more."
+ai_trap = "Report columns for large totals change format."
+severity = "low"
+contract = "real_difference"
+sources = ["https://tc39.es/ecma262/#sec-number.prototype.tofixed", "https://docs.python.org/3/library/string.html#format-specification-mini-language"]
+
+[[case]]
+id = "rounding.str-of-whole-float"
+title = "Text of a whole-valued float"
+input = "5.0"
+python = '''str(5.0)'''
+python_result = "str '5.0'"
+javascript = '''String(5.0)'''
+javascript_result = "string '5'"
+why = "Python's float repr always shows a decimal point; JavaScript has no float type to show."
+ai_trap = "Output, CSV and cache keys built from floats differ: '5.0' versus '5'."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#repr", "https://tc39.es/ecma262/#sec-numeric-types-number-tostring"]
+
+[[case]]
+id = "rounding.exponent-threshold-large"
+title = "When large floats switch to exponent form"
+input = "1e16"
+python = '''str(1e16)'''
+python_result = "str '1e+16'"
+javascript = '''String(1e16)'''
+javascript_result = "string '10000000000000000'"
+why = "Python's repr uses exponent form from 1e16; JavaScript from 1e21."
+ai_trap = "Large amounts or byte counts formatted as text."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/tutorial/floatingpoint.html", "https://tc39.es/ecma262/#sec-numeric-types-number-tostring"]
+
+[[case]]
+id = "rounding.exponent-threshold-small"
+title = "When small floats switch to exponent form"
+input = "0.00001"
+python = '''str(0.00001)'''
+python_result = "str '1e-05'"
+javascript = '''String(0.00001)'''
+javascript_result = "string '0.00001'"
+why = "Python switches to exponent form below 1e-4, JavaScript below 1e-6."
+ai_trap = "Probabilities, tolerances and rates printed or used as keys."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#repr", "https://tc39.es/ecma262/#sec-numeric-types-number-tostring"]
+
+[[case]]
+id = "rounding.exponent-digits"
+title = "Exponent format"
+input = "1e-7"
+python = '''str(1e-7)'''
+python_result = "str '1e-07'"
+javascript = '''String(1e-7)'''
+javascript_result = "string '1e-7'"
+why = "Python pads the exponent to at least two digits; JavaScript does not."
+ai_trap = "Parsers or tests that compare the text form."
+severity = "low"
+contract = "real_difference"
+contract_note = "The outputs are text, and the texts differ, so this is a real difference in what the program produces. If only a machine reads the text, compare the parsed values instead."
+sources = ["https://docs.python.org/3/library/functions.html#repr", "https://tc39.es/ecma262/#sec-numeric-types-number-tostring"]
+
+[[case]]
+id = "rounding.precision-format"
+title = "Two significant digits"
+input = "123456"
+python = '''f"{123456:.2g}"'''
+python_result = "str '1.2e+05'"
+javascript = '''(123456).toPrecision(2)'''
+javascript_result = "string '1.2e+5'"
+why = "Both switch to exponent form when the exponent is at least the precision, but they print the exponent differently."
+ai_trap = "Chart labels and summaries."
+severity = "low"
+contract = "real_difference"
+contract_note = "The outputs are text, and the texts differ, so this is a real difference in what the program produces. If only a machine reads the text, compare the parsed values instead."
+sources = ["https://docs.python.org/3/library/string.html#format-specification-mini-language", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/toPrecision"]
+
+[[case]]
+id = "rounding.str-of-negative-zero"
+title = "Text of negative zero"
+input = "-0.0"
+python = '''str(-0.0)'''
+python_result = "str '-0.0'"
+javascript = '''String(-0)'''
+javascript_result = "string '0'"
+why = "Python prints the sign of a negative zero; JavaScript's number-to-string drops it."
+ai_trap = "A temperature or balance that rounds to -0.0 shows '-0.0' only in Python."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#repr", "https://tc39.es/ecma262/#sec-numeric-types-number-tostring"]
+
+[[case]]
+id = "rounding.str-of-nan-and-infinity"
+title = "Text of NaN and infinity"
+input = "nan, inf"
+python = '''[str(float("nan")), str(float("inf"))]'''
+python_result = "list ['nan', 'inf']"
+javascript = '''[String(NaN), String(Infinity)]'''
+javascript_result = "object [ 'NaN', 'Infinity' ]"
+why = "Different spellings; each language's parser accepts its own spelling (Python's float() accepts both)."
+ai_trap = "Text written by one side and parsed by the other: Number('inf') is NaN."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#float", "https://tc39.es/ecma262/#sec-numeric-types-number-tostring"]
+
+[[case]]
+id = "rounding.str-of-bool"
+title = "Text of a boolean"
+input = "True"
+python = '''str(True)'''
+python_result = "str 'True'"
+javascript = '''String(true)'''
+javascript_result = "string 'true'"
+why = "Python capitalises True/False; JavaScript does not."
+ai_trap = "Query strings, CSV cells and log lines built with str()/f-strings."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#boolean-type-bool", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/String"]
+
+[[case]]
+id = "rounding.str-of-none"
+title = "Text of None/null"
+input = "None"
+python = '''f"value={None}"'''
+python_result = "str 'value=None'"
+javascript = '''`value=${null}`'''
+javascript_result = "string 'value=null'"
+why = "Python formats None as 'None'; a template literal formats null as 'null' (and undefined as 'undefined')."
+ai_trap = "Messages and keys built by interpolation."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Template_literals"]
+
+[[case]]
+id = "rounding.str-of-list"
+title = "Text of a list"
+input = "[1, 2]"
+python = '''f"{[1, 2]}"'''
+python_result = "str '[1, 2]'"
+javascript = '''`${[1, 2]}`'''
+javascript_result = "string '1,2'"
+why = "Python uses the list's repr; JavaScript's array-to-string is join(',')."
+ai_trap = "Error messages and debug output embedded in tests."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#repr", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/toString"]
+
+[[case]]
+id = "rounding.str-of-dict"
+title = "Text of a dict/object"
+input = "{'a': 1}"
+python = '''f"{ {'a': 1} }"'''
+python_result = '''str "{'a': 1}"'''
+javascript = '''`${{a: 1}}`'''
+javascript_result = "string '[object Object]'"
+why = "A plain object's default string form is '[object Object]'."
+ai_trap = "Logging or keying by a stringified record."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#repr", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/toString"]
+
+[[case]]
+id = "rounding.zero-pad-negative"
+title = "Zero padding a negative number"
+input = "-7 to width 3"
+python = '''f"{-7:03d}"'''
+python_result = "str '-07'"
+javascript = '''String(-7).padStart(3, "0")'''
+javascript_result = "string '0-7'"
+why = "Python's format pads after the sign; padStart pads the text blindly."
+ai_trap = "Zero padding implemented with padStart for amounts that can be negative."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/string.html#format-specification-mini-language", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/padStart"]
+
+[[case]]
+id = "rounding.percent-format"
+title = "Percentage format"
+input = "0.125 as a percentage with no decimals"
+python = '''f"{0.125:.0%}"'''
+python_result = "str '12%'"
+javascript = '''`${Math.round(0.125 * 100)}%`'''
+javascript_result = "string '13%'"
+why = "The % format multiplies by 100 and then applies the same half-to-even rule."
+ai_trap = "Hand-written percentage formatting with Math.round."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/string.html#format-specification-mini-language", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/round"]
+
+[[case]]
+id = "rounding.round-infinity"
+title = "round() of infinity"
+input = "inf"
+python = '''round(float("inf"))'''
+python_result = "raises OverflowError"
+javascript = '''Math.round(Infinity)'''
+javascript_result = "number Infinity"
+why = "round() with one argument returns an int, and no int is infinite."
+ai_trap = "Overflowed totals: Python stops, the port prints Infinity."
+severity = "low"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/functions.html#round", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Math/round"]
+
+[[case]]
+id = "rounding.text-of-large-integer"
+title = "Text of a 19-digit integer"
+input = "1000000000000000128"
+python = '''str(1000000000000000128)'''
+python_result = "str '1000000000000000128'"
+javascript = '''String(1000000000000000128)'''
+javascript_result = "string '1000000000000000100'"
+why = "The literal is exactly a double, but JavaScript prints the shortest digits that round-trip, padding with zeros; Python prints the exact integer."
+ai_trap = "IDs that are exact doubles still change when printed."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://tc39.es/ecma262/#sec-numeric-types-number-tostring", "https://docs.python.org/3/library/stdtypes.html#numeric-types-int-float-complex"]

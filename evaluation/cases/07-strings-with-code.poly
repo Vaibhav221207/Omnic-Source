@@ -1,0 +1,5 @@
+snippet = "console.log('hi'); // js"
+print(len(snippet))
+
+const note = "print('x')  # py";
+console.log(note.length);

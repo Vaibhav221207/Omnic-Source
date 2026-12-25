@@ -1,0 +1,3 @@
+shared["price"] = 4.0
+shared["count"] = 2
+print(shared["price"] * shared["count"])

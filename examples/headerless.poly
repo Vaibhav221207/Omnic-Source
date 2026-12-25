@@ -1,0 +1,10 @@
+import math
+radius = 3
+shared["area"] = round(math.pi * radius ** 2, 2)
+print("Python computed the area:", shared["area"])
+
+const label = `Area is ${shared.area}`;
+shared.label = label.toUpperCase();
+console.log("JavaScript made a label:", shared.label);
+
+print("Python reads the label:", shared["label"])

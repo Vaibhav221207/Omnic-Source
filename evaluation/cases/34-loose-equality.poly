@@ -1,0 +1,5 @@
+shared["a"] = 1
+shared["b"] = "1"
+console.log("comparing");
+shared["same"] = shared["a"] == shared["b"]
+console.log(shared.same);

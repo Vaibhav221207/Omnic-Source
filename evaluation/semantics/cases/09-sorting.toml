@@ -1,0 +1,211 @@
+title = "Sorting, min and max"
+intro = """
+`Array.prototype.sort()` without a comparator converts items to strings and compares UTF-16 code
+units, so numbers sort as text. `sort` also works in place and returns the same array, a
+comparator must return a number (a boolean is read as 0 or 1), and `undefined` always goes last.
+Python's `sorted` copies, compares values of one type, and raises `TypeError` for mixed types.
+"""
+
+[[case]]
+id = "sorting.default-is-text"
+title = "Sorting numbers with no comparator"
+input = "[10, 9, 1]"
+python = '''sorted([10, 9, 1])'''
+python_result = "list [1, 9, 10]"
+javascript = '''[10, 9, 1].sort()'''
+javascript_result = "object [ 1, 10, 9 ]"
+why = "The default sort compares the items' string forms."
+ai_trap = "sorted(xs) -> xs.sort(). Faithful: [...xs].sort((a, b) => a - b) for numbers."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#sorted", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/sort"]
+
+[[case]]
+id = "sorting.boolean-comparator"
+title = "A comparator that returns a boolean"
+input = "[3, 1, 2] with (a, b) => a > b"
+python = '''sorted([3, 1, 2])'''
+python_result = "list [1, 2, 3]"
+javascript = '''[3, 1, 2].sort((a, b) => a > b)'''
+javascript_result = "object [ 3, 1, 2 ]"
+why = "A boolean result converts to 1 or 0, never negative, so the sort cannot learn that a < b. The order depends on the engine's algorithm."
+ai_trap = "Translating key functions or `a > b` comparisons as boolean comparators."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#sorted", "https://tc39.es/ecma262/#sec-sortcompare"]
+
+[[case]]
+id = "sorting.sort-mutates"
+title = "sorted() copies, sort() does not"
+input = "a = [3, 1]; b = sorted(a)"
+python = '''
+a = [3, 1]
+b = sorted(a)
+result = a
+'''
+python_result = "list [3, 1]"
+javascript = '''
+const a = [3, 1];
+const b = a.sort((x, y) => x - y);
+result = a;
+'''
+javascript_result = "object [ 1, 3 ]"
+why = "Array.prototype.sort sorts in place and returns the same array. toSorted() (ES2023) copies."
+ai_trap = "The caller's list is reordered as a side effect."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#sorted", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/toSorted"]
+
+[[case]]
+id = "sorting.mixed-types"
+title = "Sorting mixed numbers and text"
+input = "[1, 'a']"
+python = '''sorted([1, "a"])'''
+python_result = "raises TypeError"
+javascript = '''[1, "a"].sort()'''
+javascript_result = "object [ 1, 'a' ]"
+why = "Python 3 cannot order int against str; JavaScript compares the string forms."
+ai_trap = "Mixed data sorts in JavaScript and fails in Python."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#sorted", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/sort"]
+
+[[case]]
+id = "sorting.none-items"
+title = "Sorting with a missing value"
+input = "[2, None, 1]"
+python = '''sorted([2, None, 1])'''
+python_result = "raises TypeError"
+javascript = '''[2, null, 1].sort((a, b) => a - b)'''
+javascript_result = "object [ null, 1, 2 ]"
+why = "a - b converts null to 0, so null sorts as zero."
+ai_trap = "Missing prices sort as free."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#sorted", "https://tc39.es/ecma262/#sec-tonumber"]
+
+[[case]]
+id = "sorting.nan-items"
+title = "Sorting numbers that include NaN"
+input = "[2, 1, nan]"
+python = '''sorted([2, 1, float("nan")])'''
+python_result = "list [1, nan, 2]"
+javascript = '''[2, 1, NaN].sort((a, b) => a - b)'''
+javascript_result = "object [ 1, 2, NaN ]"
+why = "Every comparison with NaN is False in Python, and in JavaScript the comparator returns NaN, which counts as 'equal'. Both results are partly unsorted and depend on each algorithm's details: of the 150 orderings of NaN with up to four numbers, 62 sort differently in the two runtimes."
+ai_trap = "Neither order is meaningful; filter or rank NaN explicitly before sorting."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/howto/sorting.html", "https://tc39.es/ecma262/#sec-sortcompare"]
+
+[[case]]
+id = "sorting.locale-compare"
+title = "Sorting text with localeCompare"
+input = "['b', 'a', 'B', 'A']"
+python = '''sorted(["b", "a", "B", "A"])'''
+python_result = "list ['A', 'B', 'a', 'b']"
+javascript = '''["b", "a", "B", "A"].sort((x, y) => x.localeCompare(y, "en"))'''
+javascript_result = "object [ 'a', 'A', 'b', 'B' ]"
+why = "Python sorts strings by code point (all capitals before lower case). localeCompare uses the Unicode collation algorithm for the locale."
+ai_trap = "localeCompare is what JavaScript guides recommend for sorting strings; it does not reproduce Python's order."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/howto/sorting.html", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/localeCompare"]
+
+[[case]]
+id = "sorting.locale-compare-accents"
+title = "Sorting accented text"
+input = "['é', 'f', 'e']"
+python = '''sorted(["é", "f", "e"])'''
+python_result = "list ['e', 'f', '\\xe9']"
+javascript = '''["é", "f", "e"].sort((x, y) => x.localeCompare(y, "en"))'''
+javascript_result = "object [ 'e', '\\u00e9', 'f' ]"
+why = "By code point é (U+00E9) comes after every ASCII letter; collation places it next to e."
+ai_trap = "Name lists differ in order."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/howto/sorting.html", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Collator"]
+
+[[case]]
+id = "sorting.numeric-comparator-on-text"
+title = "A numeric comparator on numeric text"
+input = "['10', '9']"
+python = '''sorted(["10", "9"])'''
+python_result = "list ['10', '9']"
+javascript = '''["10", "9"].sort((a, b) => a - b)'''
+javascript_result = "object [ '9', '10' ]"
+why = "a - b converts the strings to numbers; Python compares them as text."
+ai_trap = "Adding a numeric comparator 'because sort() is lexicographic' changes behaviour when the data is text."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/howto/sorting.html", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/sort"]
+
+[[case]]
+id = "sorting.reverse-stability"
+title = "reverse=True translated as sort then reverse"
+input = "[('a', 1), ('b', 1), ('c', 2)] by the number, descending"
+python = '''sorted([("a", 1), ("b", 1), ("c", 2)], key=lambda p: p[1], reverse=True)'''
+python_result = "list [('c', 2), ('a', 1), ('b', 1)]"
+javascript = '''[["a", 1], ["b", 1], ["c", 2]].sort((x, y) => x[1] - y[1]).reverse()'''
+javascript_result = "object [ [ 'c', 2 ], [ 'b', 1 ], [ 'a', 1 ] ]"
+why = "reverse=True keeps equal items in their original order. Sorting ascending and then reversing also reverses the ties."
+ai_trap = "Leaderboards and 'newest first' lists with equal keys. Faithful: compare (y, x) => y[1] - x[1]."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/howto/sorting.html#sort-stability-and-complex-sorts", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/reverse"]
+
+[[case]]
+id = "sorting.tuples"
+title = "Sorting pairs"
+input = "[(10, 'a'), (9, 'b')]"
+python = '''sorted([(10, "a"), (9, "b")])'''
+python_result = "list [(9, 'b'), (10, 'a')]"
+javascript = '''[[10, "a"], [9, "b"]].sort()'''
+javascript_result = "object [ [ 10, 'a' ], [ 9, 'b' ] ]"
+why = "Tuples compare item by item; the default sort compares '10,a' with '9,b' as text."
+ai_trap = "Sorting by (priority, name) pairs."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#value-comparisons", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/sort"]
+
+[[case]]
+id = "sorting.booleans"
+title = "Sorting booleans with numbers"
+input = "[True, False, 2]"
+python = '''sorted([True, False, 2])'''
+python_result = "list [False, True, 2]"
+javascript = '''[true, false, 2].sort()'''
+javascript_result = "object [ 2, false, true ]"
+why = "Python orders booleans as 0 and 1; the default JavaScript sort compares 'true', 'false' and '2' as text."
+ai_trap = "Rare in practice."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#boolean-type-bool", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/sort"]
+
+[[case]]
+id = "sorting.max-tie"
+title = "max with a key and a tie"
+input = "longest of ['a', 'bb', 'cc']"
+python = '''max(["a", "bb", "cc"], key=len)'''
+python_result = "str 'bb'"
+javascript = '''["a", "bb", "cc"].reduce((m, x) => (x.length >= m.length ? x : m))'''
+javascript_result = "string 'cc'"
+why = "max (and min) return the first of several maximal items; a reduce with >= keeps the last."
+ai_trap = "Tie-breaking in 'best match' and 'top scorer' code."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#max", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/reduce"]
+
+[[case]]
+id = "sorting.undefined-last"
+title = "undefined items skip the comparator"
+input = "[3, missing, 1], missing values ranked first"
+python = '''sorted([3, None, 1], key=lambda x: -1 if x is None else x)'''
+python_result = "list [None, 1, 3]"
+javascript = '''[3, undefined, 1].sort((a, b) => (a ?? -1) - (b ?? -1))'''
+javascript_result = "object [ 1, 3, undefined ]"
+why = "Array.prototype.sort moves every undefined to the end without calling the comparator, whatever the comparator would say. (null is passed to the comparator.)"
+ai_trap = "Key functions that rank missing values first are silently ignored for undefined."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#sorted", "https://tc39.es/ecma262/#sec-sortcompare"]

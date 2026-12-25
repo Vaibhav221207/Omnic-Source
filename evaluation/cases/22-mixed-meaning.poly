@@ -1,0 +1,3 @@
+shared["half"] = 9 // 2
+shared["ratio"] = 0.25
+print(shared["half"], shared["ratio"])

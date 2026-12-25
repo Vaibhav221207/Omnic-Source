@@ -1,0 +1,3 @@
+shared["steps"] = ["one", "two", "three"]
+shared["steps"].reverse()
+console.log(shared.steps.join(" < "));

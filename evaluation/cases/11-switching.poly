@@ -1,0 +1,6 @@
+shared["log"] = []  # py
+shared["log"].append("py:start")
+shared.log.push("js:one");
+shared["log"].append("py:two")
+shared.log.push("js:three");
+print(" > ".join(shared["log"]))

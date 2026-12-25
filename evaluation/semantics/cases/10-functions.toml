@@ -1,0 +1,494 @@
+title = "Functions, scope, closures, classes and loops"
+intro = """
+Python evaluates default arguments once, when the function is defined; JavaScript evaluates them
+on every call and only when the argument is `undefined`. Python closures see a loop variable's
+final value; `let` in a JavaScript loop creates a new binding per iteration. Calling with the
+wrong number of arguments raises in Python and silently works in JavaScript. A method taken off
+an object keeps its instance in Python and loses `this` in JavaScript.
+"""
+
+[[case]]
+id = "functions.mutable-default"
+title = "A list as a default argument"
+input = "f(1) then f(2)"
+python = '''
+def f(x, acc=[]):
+    acc.append(x)
+    return acc
+f(1)
+result = f(2)
+'''
+python_result = "list [1, 2]"
+javascript = '''
+function f(x, acc = []) {
+  acc.push(x);
+  return acc;
+}
+f(1);
+result = f(2);
+'''
+javascript_result = "object [ 2 ]"
+why = "Python creates the default list once and shares it between calls; JavaScript evaluates the default expression on each call."
+ai_trap = "The Python behaviour is usually a bug, but a faithful port must keep it (or the difference must be reported)."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/compound_stmts.html#function-definitions", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/Default_parameters"]
+
+[[case]]
+id = "functions.default-for-none"
+title = "Default used for a missing value"
+input = "f(None) / f(obj.missing)"
+python = '''
+def f(x=10):
+    return x
+result = f(None)
+'''
+python_result = "NoneType None"
+javascript = '''
+function f(x = 10) {
+  return x;
+}
+const options = {};
+result = f(options.limit);
+'''
+javascript_result = "number 10"
+why = "A JavaScript default applies whenever the argument is undefined, including a missing property passed through. Python applies it only when the argument is left out; None is a real value."
+ai_trap = "Optional settings: Python passes None through, the port silently substitutes the default."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/compound_stmts.html#function-definitions", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/Default_parameters"]
+
+[[case]]
+id = "functions.closure-in-loop"
+title = "Closures created in a loop"
+input = "three functions returning the loop variable"
+python = '''
+fs = [lambda: i for i in range(3)]
+result = [f() for f in fs]
+'''
+python_result = "list [2, 2, 2]"
+javascript = '''
+const fs = [];
+for (let i = 0; i < 3; i++) fs.push(() => i);
+result = fs.map(f => f());
+'''
+javascript_result = "object [ 0, 1, 2 ]"
+why = "Python closures capture the variable, which ends at 2. let creates a fresh binding for each iteration."
+ai_trap = "Event handlers and callbacks built in loops; the port 'works' where the original was buggy."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/faq/programming.html#why-do-lambdas-defined-in-a-loop-with-different-values-all-return-the-same-result", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/for#lexical_declarations_in_the_initialization_block"]
+
+[[case]]
+id = "functions.closure-in-loop-var"
+title = "Closures in a loop with var"
+input = "same, using var"
+python = '''
+fs = [lambda: i for i in range(3)]
+result = [f() for f in fs]
+'''
+python_result = "list [2, 2, 2]"
+javascript = '''
+const fs = [];
+for (var i = 0; i < 3; i++) fs.push(() => i);
+result = fs.map(f => f());
+'''
+javascript_result = "object [ 3, 3, 3 ]"
+why = "With var all closures share one variable, as in Python, but a C-style loop leaves it at 3 (the value that ended the loop), while range() leaves Python's at 2."
+ai_trap = "Even reproducing the 'shared variable' bug gives a different number."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/compound_stmts.html#the-for-statement", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/var"]
+
+[[case]]
+id = "functions.loop-variable-after-loop"
+title = "Loop variable after the loop"
+input = "for i in range(3)"
+python = '''
+for i in range(3):
+    pass
+result = i
+'''
+python_result = "int 2"
+javascript = '''
+let i;
+for (i = 0; i < 3; i++) {}
+result = i;
+'''
+javascript_result = "number 3"
+why = "range(3) hands out 0, 1, 2 and stops; the C-style loop increments to 3 before the test fails."
+ai_trap = "Code that uses the index after a loop (e.g. 'last processed')."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/compound_stmts.html#the-for-statement", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/for"]
+
+[[case]]
+id = "functions.extra-arguments"
+title = "Calling with too many arguments"
+input = "f(1, 2) for f(a)"
+python = '''
+def f(a):
+    return a
+result = f(1, 2)
+'''
+python_result = "raises TypeError"
+javascript = '''
+function f(a) { return a; }
+result = f(1, 2);
+'''
+javascript_result = "number 1"
+why = "JavaScript ignores extra arguments and fills missing ones with undefined."
+ai_trap = "Signature changes in the port go unnoticed (see also numbers.pow-three-arguments)."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#calls", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/arguments"]
+
+[[case]]
+id = "functions.missing-argument"
+title = "Calling with too few arguments"
+input = "f() for f(a)"
+python = '''
+def f(a):
+    return a
+result = f()
+'''
+python_result = "raises TypeError"
+javascript = '''
+function f(a) { return a; }
+result = f();
+'''
+javascript_result = "undefined undefined"
+why = "A missing JavaScript argument is undefined."
+ai_trap = "Callbacks called with fewer arguments than the port expects."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#calls", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions#function_parameters"]
+
+[[case]]
+id = "functions.callback-extra-arguments"
+title = "Passing a function to map"
+input = "['1', '2', '3'] mapped through int / parseInt"
+python = '''list(map(int, ["1", "2", "3"]))'''
+python_result = "list [1, 2, 3]"
+javascript = '''["1", "2", "3"].map(parseInt)'''
+javascript_result = "object [ 1, NaN, NaN ]"
+why = "Array.prototype.map calls its callback with (value, index, array), so parseInt receives the index as its radix: radix 1 is invalid and '3' is not a digit in base 2."
+ai_trap = "map(f, xs) -> xs.map(f) for any f with optional parameters."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#map", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/map"]
+
+[[case]]
+id = "functions.assignment-is-local"
+title = "Assigning to a global inside a function"
+input = "x = 1; f() sets x = 2"
+python = '''
+x = 1
+def f():
+    x = 2
+f()
+result = x
+'''
+python_result = "int 1"
+javascript = '''
+let x = 1;
+function f() { x = 2; }
+f();
+result = x;
+'''
+javascript_result = "number 2"
+why = "Assignment in a Python function creates a local variable unless declared global/nonlocal; JavaScript assigns to the outer variable."
+ai_trap = "The port changes shared state the original never touched."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/executionmodel.html#resolution-of-names", "https://developer.mozilla.org/en-US/docs/Glossary/Scope"]
+
+[[case]]
+id = "functions.unbound-local"
+title = "Reading a variable before assigning it in the same function"
+input = "y = x; x = 2"
+python = '''
+x = 1
+def f():
+    y = x
+    x = 2
+    return y
+result = f()
+'''
+python_result = "raises UnboundLocalError"
+javascript = '''
+let x = 1;
+function f() {
+  const y = x;
+  x = 2;
+  return y;
+}
+result = f();
+'''
+javascript_result = "number 1"
+why = "Because x is assigned in f, Python treats every x in f as local, so the first read fails."
+ai_trap = "A Python crash becomes a working (and state-changing) JavaScript function."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/executionmodel.html#resolution-of-names", "https://docs.python.org/3/library/exceptions.html#UnboundLocalError"]
+
+[[case]]
+id = "functions.method-loses-this"
+title = "A method taken off an object"
+input = "m = obj.get; m()"
+python = '''
+class Counter:
+    def __init__(self):
+        self.value = 1
+    def get(self):
+        return self.value
+m = Counter().get
+result = m()
+'''
+python_result = "int 1"
+javascript = '''
+class Counter {
+  constructor() { this.value = 1; }
+  get() { return this.value; }
+}
+const m = new Counter().get;
+result = m();
+'''
+javascript_result = "throws TypeError"
+why = "Python's bound methods remember self; a JavaScript method called without an object has this === undefined in strict code."
+ai_trap = "Passing obj.method as a callback (to map, setTimeout, event handlers)."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/tutorial/classes.html#method-objects", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/this"]
+
+[[case]]
+id = "functions.class-attribute-shared"
+title = "A list declared on the class"
+input = "two instances, append through one"
+python = '''
+class Cart:
+    items = []
+a = Cart()
+b = Cart()
+a.items.append(1)
+result = b.items
+'''
+python_result = "list [1]"
+javascript = '''
+class Cart {
+  items = [];
+}
+const a = new Cart();
+const b = new Cart();
+a.items.push(1);
+result = b.items;
+'''
+javascript_result = "object []"
+why = "A Python class attribute is shared by all instances; a JavaScript class field creates a separate value per instance. `static items` would be shared."
+ai_trap = "Class-level registries and caches."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/tutorial/classes.html#class-and-instance-variables", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Classes/Public_class_fields"]
+
+[[case]]
+id = "functions.for-in-over-list"
+title = "for ... in over a list"
+input = "['a', 'b']"
+python = '''
+out = []
+for x in ["a", "b"]:
+    out.append(x)
+result = out
+'''
+python_result = "list ['a', 'b']"
+javascript = '''
+const out = [];
+for (const x in ["a", "b"]) out.push(x);
+result = out;
+'''
+javascript_result = "object [ '0', '1' ]"
+why = "JavaScript's for...in iterates property names (indexes as strings); for...of iterates values."
+ai_trap = "Keeping Python's `in` keyword in the loop."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/compound_stmts.html#the-for-statement", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/for...in"]
+
+[[case]]
+id = "functions.arrow-object-literal"
+title = "Returning a dict from a one-line function"
+input = "lambda: {'a': 1}"
+python = '''
+f = lambda: {"a": 1}
+result = f()
+'''
+python_result = "dict {'a': 1}"
+javascript = '''
+const f = () => { a: 1 };
+result = f();
+'''
+javascript_result = "undefined undefined"
+why = "After => a brace starts a function body, so `a: 1` is a label and a statement; the function returns undefined. Write () => ({ a: 1 })."
+ai_trap = "Short lambdas returning records."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#lambda", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/Arrow_functions#function_body"]
+
+[[case]]
+id = "functions.recursion-depth"
+title = "Deep recursion"
+input = "depth 5000"
+python = '''
+def depth(n):
+    return 0 if n == 0 else 1 + depth(n - 1)
+result = depth(5000)
+'''
+python_result = "raises RecursionError"
+javascript = '''
+function depth(n) { return n === 0 ? 0 : 1 + depth(n - 1); }
+result = depth(5000);
+'''
+javascript_result = "number 5000"
+why = "CPython's default recursion limit is 1000 frames; V8's stack allows roughly ten thousand frames of this size."
+ai_trap = "The limits differ in both directions for deeper recursion; tree and graph walkers behave differently on big inputs."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/sys.html#sys.getrecursionlimit", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Errors/Too_much_recursion"]
+
+[[case]]
+id = "functions.string-format-method"
+title = "str.format translated as a template"
+input = "'{} items'.format(None)"
+python = '''"{} items".format(None)'''
+python_result = "str 'None items'"
+javascript = '''
+const n = undefined;
+result = `${n} items`;
+'''
+javascript_result = "string 'undefined items'"
+why = "Missing values print as None in Python and as undefined (or null) in JavaScript."
+ai_trap = "User-facing messages differ for every missing value."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#str.format", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Template_literals"]
+
+[[case]]
+id = "functions.keyword-argument"
+title = "A keyword argument translated as an object"
+input = "f(y=9) for f(x=1, y=2)"
+python = '''
+def f(x=1, y=2):
+    return [x, y]
+result = f(y=9)
+'''
+python_result = "list [1, 9]"
+javascript = '''
+function f(x = 1, y = 2) {
+  return [x, y];
+}
+result = f({y: 9});
+'''
+javascript_result = "object [ { y: 9 }, 2 ]"
+why = "JavaScript has no keyword arguments; an object literal is just the first positional argument unless the function destructures it."
+ai_trap = "Changing the call site without changing the signature (or the reverse)."
+severity = "high"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/glossary.html#term-argument", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Destructuring"]
+
+[[case]]
+id = "functions.hoisting"
+title = "Calling a function defined later"
+input = "call f, then define f"
+python = '''
+result = f()
+def f():
+    return 1
+'''
+python_result = "raises NameError"
+javascript = '''
+result = f();
+function f() { return 1; }
+'''
+javascript_result = "number 1"
+why = "Function declarations are hoisted in JavaScript; a Python def runs when it is reached."
+ai_trap = "A Python crash becomes working code."
+severity = "low"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/reference/executionmodel.html#resolution-of-names", "https://developer.mozilla.org/en-US/docs/Glossary/Hoisting"]
+
+[[case]]
+id = "functions.nonlocal"
+title = "nonlocal translated as a new declaration"
+input = "inner function sets x = 2"
+python = '''
+def outer():
+    x = 1
+    def inner():
+        nonlocal x
+        x = 2
+    inner()
+    return x
+result = outer()
+'''
+python_result = "int 2"
+javascript = '''
+function outer() {
+  let x = 1;
+  function inner() { let x = 2; }
+  inner();
+  return x;
+}
+result = outer();
+'''
+javascript_result = "number 1"
+why = "nonlocal makes the assignment write the enclosing variable; a let in the inner function declares a new one. The faithful translation is a plain `x = 2`."
+ai_trap = "Declaring every first assignment with let/const."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/reference/simple_stmts.html#the-nonlocal-statement", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/let"]
+
+[[case]]
+id = "functions.loop-variable-scope"
+title = "Using the loop variable after the loop"
+input = "for i in [1]"
+python = '''
+for i in [1]:
+    pass
+result = i
+'''
+python_result = "int 1"
+javascript = '''
+for (let i of [1]) {}
+result = i;
+'''
+javascript_result = "throws ReferenceError"
+why = "A Python loop variable stays defined after the loop; a let/const loop variable is scoped to the loop."
+ai_trap = "Code that uses the last item after the loop."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/reference/compound_stmts.html#the-for-statement", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/for...of"]
+
+[[case]]
+id = "functions.eager-default-argument"
+title = "dict.get evaluates its default first"
+input = "get('a', fail()) where 'a' exists"
+python = '''
+def fail():
+    raise ValueError("no default")
+result = {"a": 1}.get("a", fail())
+'''
+python_result = "raises ValueError"
+javascript = '''
+function fail() { throw new Error("no default"); }
+result = ({a: 1}).a ?? fail();
+'''
+javascript_result = "number 1"
+why = "Arguments are evaluated before the call, so the default is computed (and its side effects happen) even when the key exists. ?? evaluates the right side only when needed."
+ai_trap = "Defaults that log, count, fetch or raise."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/reference/expressions.html#calls", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Nullish_coalescing#short-circuiting"]

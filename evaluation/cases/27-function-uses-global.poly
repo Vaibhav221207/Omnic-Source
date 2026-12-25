@@ -1,0 +1,4 @@
+limit = 10
+def within(n):
+    return n < limit
+print(within(4))

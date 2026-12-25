@@ -1,0 +1,192 @@
+title = "Async code and the event loop"
+intro = """
+A Python coroutine does nothing until it is awaited or scheduled; a JavaScript async function
+runs synchronously up to its first `await` as soon as it is called. Tasks created with
+`asyncio.create_task` start later; promises run their bodies immediately. `await` accepts any
+value in JavaScript but only awaitables in Python, and `forEach` does not wait for async callbacks.
+"""
+
+[[case]]
+id = "async.call-without-await"
+title = "Calling an async function without awaiting it"
+input = "f() where f appends to a log"
+python = '''
+log = []
+async def f():
+    log.append("ran")
+coroutine = f()
+result = list(log)
+coroutine.close()
+'''
+python_result = "list []"
+javascript = '''
+const log = [];
+async function f() { log.push("ran"); }
+f();
+result = [...log];
+'''
+javascript_result = "object [ 'ran' ]"
+why = "Calling a coroutine function only creates a coroutine object (Python warns 'never awaited' if it is dropped). A JavaScript async function starts at once and runs until its first await."
+ai_trap = "Fire-and-forget calls: work Python never did happens in the port, or a missing await in Python is 'fixed' silently."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/asyncio-task.html#coroutines", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function#description"]
+
+[[case]]
+id = "async.task-start-order"
+title = "Order of a started task and the caller"
+input = "start a child, then log in the parent"
+python = '''
+import asyncio
+log = []
+async def child():
+    log.append("child")
+async def main():
+    task = asyncio.create_task(child())
+    log.append("parent")
+    await task
+asyncio.run(main())
+result = log
+'''
+python_result = "list ['parent', 'child']"
+javascript = '''
+const log = [];
+async function child() { log.push("child"); }
+const task = child();
+log.push("parent");
+await task;
+result = log;
+'''
+javascript_result = "object [ 'child', 'parent' ]"
+why = "create_task schedules the coroutine to start on a later turn of the event loop; calling an async function runs its body immediately."
+ai_trap = "Ordering of logs, locks and shared state differs; races appear or disappear."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/asyncio-task.html#asyncio.create_task", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function"]
+
+[[case]]
+id = "async.await-plain-value"
+title = "Awaiting a plain value"
+input = "await 5"
+python = '''
+import asyncio
+async def main():
+    return await 5
+result = asyncio.run(main())
+'''
+python_result = "raises TypeError"
+javascript = '''result = await 5;'''
+javascript_result = "number 5"
+why = "Python's await requires an awaitable; JavaScript wraps any value in a resolved promise."
+ai_trap = "Functions that are sometimes sync and sometimes async work in JavaScript and fail in Python."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#await-expression", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await"]
+
+[[case]]
+id = "async.foreach-does-not-wait"
+title = "Awaiting inside a loop translated with forEach"
+input = "two items, each awaited"
+python = '''
+import asyncio
+out = []
+async def main():
+    for x in [1, 2]:
+        await asyncio.sleep(0)
+        out.append(x)
+asyncio.run(main())
+result = len(out)
+'''
+python_result = "int 2"
+javascript = '''
+const out = [];
+[1, 2].forEach(async (x) => {
+  await null;
+  out.push(x);
+});
+result = out.length;
+'''
+javascript_result = "number 0"
+why = "forEach ignores the promises its callback returns, so nothing has been processed when the loop ends. for...of with await, or await Promise.all(xs.map(...)), waits."
+ai_trap = "One of the most common async translation bugs; it also makes errors unhandled rejections."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/compound_stmts.html#the-for-statement", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/forEach#description"]
+
+[[case]]
+id = "async.gather-versus-all-settled"
+title = "Results when one of several tasks fails"
+input = "one task succeeds, one raises"
+python = '''
+import asyncio
+async def ok():
+    return 1
+async def bad():
+    raise ValueError("x")
+async def main():
+    return await asyncio.gather(ok(), bad(), return_exceptions=True)
+result = [type(r).__name__ for r in asyncio.run(main())]
+'''
+python_result = "list ['int', 'ValueError']"
+javascript = '''
+const ok = async () => 1;
+const bad = async () => { throw new Error("x"); };
+let out;
+try { out = await Promise.all([ok(), bad()]); } catch (e) { out = e.constructor.name; }
+result = out;
+'''
+javascript_result = "string 'Error'"
+why = "gather(..., return_exceptions=True) returns every result with errors in place; Promise.all rejects with the first error and drops the rest. Promise.allSettled is the faithful translation."
+ai_trap = "gather -> Promise.all, ignoring return_exceptions."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/asyncio-task.html#asyncio.gather", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/allSettled"]
+
+[[case]]
+id = "async.await-twice"
+title = "Awaiting the same coroutine or promise twice"
+input = "await c twice"
+python = '''
+import asyncio
+async def f():
+    return 2
+async def main():
+    c = f()
+    first = await c
+    return first + await c
+result = asyncio.run(main())
+'''
+python_result = "raises RuntimeError"
+javascript = '''
+const p = (async () => 2)();
+result = (await p) + (await p);
+'''
+javascript_result = "number 4"
+why = "A coroutine can be awaited once ('cannot reuse already awaited coroutine'); a promise keeps its result and can be awaited any number of times."
+ai_trap = "Caching a promise is idiomatic in JavaScript; the Python original needed a Task or a stored result."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/asyncio-task.html#coroutines", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise"]
+
+[[case]]
+id = "async.map-with-async-callback"
+title = "Awaiting a list built with an async callback"
+input = "[1, 2], add one asynchronously"
+python = '''
+import asyncio
+async def f(x):
+    return x + 1
+async def main():
+    return [await f(x) for x in [1, 2]]
+result = asyncio.run(main())
+'''
+python_result = "list [2, 3]"
+javascript = '''result = await [1, 2].map(async (x) => x + 1);'''
+javascript_result = "object [ Promise { 2 }, Promise { 3 } ]"
+why = "Awaiting an array does not await its items; the result is an array of promises. await Promise.all(...) is needed."
+ai_trap = "Translating an async comprehension as an awaited map."
+severity = "high"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/reference/expressions.html#await-expression", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/all"]

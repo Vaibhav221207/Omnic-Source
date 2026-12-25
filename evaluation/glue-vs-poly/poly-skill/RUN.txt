@@ -1,0 +1,1 @@
+python -m omnic run app.poly --timeout 0 --control-stdin

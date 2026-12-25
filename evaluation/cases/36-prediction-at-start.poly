@@ -1,0 +1,2 @@
+shared["count"] = 10 // 3
+print("count is", shared["count"])

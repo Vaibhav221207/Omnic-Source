@@ -1,0 +1,119 @@
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Team expenses</title>
+<style>
+:root { --ink:#202e29; --accent:#00634e; --line:#ccd4ce; --muted:#53645c }
+* { box-sizing:border-box }
+body { margin:0; background:#f8f8f3; color:var(--ink); font:16px/1.5 "Segoe UI",sans-serif; font-variant-numeric:tabular-nums }
+main { max-width:1040px; padding:48px 24px; margin:auto }
+h1,h2,p,dl,dd { margin:0 }
+h1 { font:normal clamp(36px,6vw,60px) Georgia,serif; letter-spacing:-.04em; border-bottom:3px solid; padding-bottom:24px }
+h2 { font-size:21px }
+article { display:grid; grid-template-columns: 1fr 1.8fr; gap:64px; margin-top:40px }
+label,dt { display:block; font-weight:600; font-size:14px; color:var(--muted) }
+label { margin:20px 0 4px }
+input,button { font:inherit; padding:12px; border:1px solid #899a91; border-radius:6px; background:white; color:inherit; width:100%; min-width:0 }
+button { margin-top:24px; background:var(--accent); color:white; font-weight:600; cursor:pointer; border:none }
+button:hover { background:#004f3e }
+button:disabled { opacity:.6 }
+:focus-visible { outline:3px solid var(--accent); outline-offset:3px }
+header,dl,li { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap }
+header input { width:auto; padding:8px }
+dl { margin:24px 0 32px; border-block:1px solid var(--line); padding:20px 0 }
+dd { font-size:24px; overflow-wrap:anywhere }
+dl div:first-child dd { color:var(--accent); font-weight:650 }
+ul { list-style:none; padding:0; margin:8px 0 }
+li { padding:16px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere }
+p { margin-top:12px; color:var(--muted) }
+@media(max-width:740px) { article { grid-template-columns: minmax(0,1fr); gap:32px; margin-top:24px } main { padding:24px 20px } }
+</style>
+<main>
+  <h1>Team expenses</h1>
+  <article>
+    <form>
+      <h2>New expense</h2>
+      <label for="amount">Amount</label>
+      <input id="amount" type="number" inputmode="decimal" min="0" step="any" placeholder="0.00" required>
+      <label for="category">Category</label>
+      <input id="category" placeholder="e.g. Travel" required>
+      <label for="date">Date</label>
+      <input id="date" type="date" required>
+      <button>Add expense</button>
+      <p id="status" role="status"></p>
+    </form>
+    <section>
+      <header><h2>Monthly summary</h2><input type="month" id="month" aria-label="Summary month" placeholder="YYYY-MM"></header>
+      <div id="summary" aria-live="polite"></div>
+    </section>
+  </article>
+</main>
+<script>
+const select = id => document.getElementById(id);
+const month = select('month'), date = select('date'), summary = select('summary');
+const now = new Date();
+date.value = new Date(now.getTime() - now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+month.value = date.value.slice(0,7);
+const money = new Intl.NumberFormat(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+function append(parent, tag, text) {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  parent.append(el);
+  return el;
+}
+async function api(path, options) {
+  const response = await fetch(path,options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+let version = 0;
+async function refresh() {
+  const current = ++version;
+  summary.textContent = 'Loading…';
+  try {
+    const data = await api('/api/summary?month=' + encodeURIComponent(month.value));
+    if (current !== version) return;
+    summary.replaceChildren();
+    const stats = append(summary,'dl','');
+    for (const [label,value] of [['Total',money.format(data.total)],['Median',money.format(data.median)],['Expenses',data.count]]) {
+      const group = append(stats,'div','');
+      append(group,'dt',label);
+      append(group,'dd',value);
+    }
+    append(summary,'h2','By category');
+    if (!data.count) append(summary,'p','No expenses recorded this month.');
+    const list = append(summary,'ul','');
+    for (const [name,value] of Object.entries(data.by_category).sort((a,b)=>b[1]-a[1])) {
+      const item = append(list,'li','');
+      append(item,'span',name);
+      append(item,'strong',money.format(value));
+    }
+  } catch (error) {
+    if (current === version) summary.textContent = error.message;
+  }
+}
+month.onchange = refresh;
+document.querySelector('form').onsubmit = async event => {
+  event.preventDefault();
+  const button = document.querySelector('button');
+  const expense = {amount:select('amount').valueAsNumber, category:select('category').value, date:date.value};
+  button.disabled = true;
+  select('status').textContent = 'Saving…';
+  try {
+    await api('/api/expenses',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(expense)});
+    select('status').textContent = 'Expense saved.';
+    select('amount').value = '';
+    select('amount').focus();
+    month.value = expense.date.slice(0,7);
+    refresh();
+  } catch (error) {
+    select('status').textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+};
+refresh();
+</script>
+</html>

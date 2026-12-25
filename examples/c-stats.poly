@@ -1,0 +1,23 @@
+[python]
+# Python prepares the data.
+shared["samples"] = [12.5, 17.25, 9.75, 14.0, 11.5]
+print("Python prepared", len(shared["samples"]), "samples")
+
+[c]
+// C does the number crunching. A C block is the body of main().
+#include <math.h>
+size_t n = shared_len("samples");
+double sum = 0, squares = 0;
+for (size_t i = 0; i < n; i++) {
+  double value = shared_num_at("samples", i);
+  sum += value;
+  squares += value * value;
+}
+double mean = sum / n;
+shared_set_num("mean", mean);
+shared_set_num("spread", sqrt(squares / n - mean * mean));
+
+[javascript]
+// JavaScript formats the result.
+const fmt = (x) => x.toFixed(2);
+console.log(`mean ${fmt(shared.mean)}, standard deviation ${fmt(shared.spread)}`);

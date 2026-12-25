@@ -1,0 +1,626 @@
+title = "Collections: lists, dicts, objects, Maps, sets"
+intro = """
+A Python `dict` keeps insertion order for every key and accepts any hashable key. A JavaScript
+object turns every key into a string, puts integer-like keys first in numeric order, and has
+inherited properties such as `toString`. `Map` keeps order and key types but compares keys by
+identity, so a list or tuple key never matches a new equal one. Arrays return `undefined` instead
+of raising, can have holes, and `in` tests indexes, not values.
+"""
+
+[[case]]
+id = "collections.integer-keys-reordered"
+title = "Key order with integer-like keys"
+input = "{'b': 1, '2': 2, 'a': 3, '1': 4}"
+python = '''list({"b": 1, "2": 2, "a": 3, "1": 4})'''
+python_result = "list ['b', '2', 'a', '1']"
+javascript = '''Object.keys({b: 1, "2": 2, a: 3, "1": 4})'''
+javascript_result = "object [ '1', '2', 'b', 'a' ]"
+why = "Object property order puts integer-like keys (array indexes) first in ascending order, then other strings in insertion order. dicts keep insertion order."
+ai_trap = "Records keyed by IDs or years: output order, 'first' entry and JSON text all change. Use Map to keep order."
+severity = "high"
+contract = "real_difference"
+contract_note = "The results are lists in a different order, and order is behaviour here. If only membership matters, compare them as sets."
+sources = ["https://docs.python.org/3/library/stdtypes.html#dict", "https://tc39.es/ecma262/#sec-ordinaryownpropertykeys"]
+
+[[case]]
+id = "collections.int-and-string-key"
+title = "1 and '1' as keys"
+input = "{1: 'x', '1': 'y'}"
+python = '''len({1: "x", "1": "y"})'''
+python_result = "int 2"
+javascript = '''Object.keys({1: "x", "1": "y"}).length'''
+javascript_result = "number 1"
+why = "Object keys are strings, so 1 and '1' are the same key. Python keeps them apart."
+ai_trap = "Lookup tables keyed by numbers from one source and strings from another (JSON, URLs)."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#dict", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Property_accessors#property_names"]
+
+[[case]]
+id = "collections.numeric-key-type"
+title = "Type of a numeric key read back"
+input = "d[1] = 'a', then list the keys"
+python = '''
+d = {}
+d[1] = "a"
+result = list(d)
+'''
+python_result = "list [1]"
+javascript = '''
+const d = {};
+d[1] = "a";
+result = Object.keys(d);
+'''
+javascript_result = "object [ '1' ]"
+why = "The key comes back as a string from an object."
+ai_trap = "`for k in d: total += k` becomes string concatenation."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#dict", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/keys"]
+
+[[case]]
+id = "collections.equal-keys-merge"
+title = "1, 1.0 and True as keys"
+input = "{1: 'a', 1.0: 'b', True: 'c'}"
+python = '''{1: "a", 1.0: "b", True: "c"}'''
+python_result = "dict {1: 'c'}"
+javascript = '''new Map([[1, "a"], [1.0, "b"], [true, "c"]])'''
+javascript_result = "object Map(2) { 1 => 'b', true => 'c' }"
+why = "Python merges keys that are equal and hash alike (1 == 1.0 == True), keeping the first key and the last value. Map uses SameValueZero: 1 and 1.0 are one number, true is different."
+ai_trap = "Counters keyed by booleans and numbers together."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#dict", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Map#key_equality"]
+
+[[case]]
+id = "collections.tuple-key"
+title = "A tuple key translated as an array key in a Map"
+input = "(1, 2)"
+python = '''{(1, 2): "a"}.get((1, 2))'''
+python_result = "str 'a'"
+javascript = '''new Map([[[1, 2], "a"]]).get([1, 2])'''
+javascript_result = "undefined undefined"
+why = "Tuples compare by value; arrays as Map keys compare by identity, so a new [1, 2] is a different key."
+ai_trap = "Grid coordinates and composite keys. Use a string key such as `${x},${y}`."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#typesmapping", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Map#key_equality"]
+
+[[case]]
+id = "collections.proto-key"
+title = "A key named __proto__"
+input = "d['__proto__'] = 'x'"
+python = '''
+d = {}
+d["__proto__"] = "x"
+result = list(d)
+'''
+python_result = "list ['__proto__']"
+javascript = '''
+const d = {};
+d["__proto__"] = "x";
+result = Object.keys(d);
+'''
+javascript_result = "object []"
+why = "Assigning __proto__ on an ordinary object calls the prototype setter (and ignores a non-object) instead of creating a key."
+ai_trap = "User-controlled keys (headers, form fields) disappear, or change the prototype (prototype pollution). Use Map or Object.create(null)."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#dict", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/proto"]
+
+[[case]]
+id = "collections.inherited-key"
+title = "Membership test for 'toString'"
+input = "'toString' in {}"
+python = '''"toString" in {}'''
+python_result = "bool False"
+javascript = '''"toString" in {}'''
+javascript_result = "boolean true"
+why = "`in` on an object also finds inherited properties. Object.hasOwn(o, k) or a Map matches Python's `in`."
+ai_trap = "Word counters: counts['constructor'] += 1 starts from a function."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#membership-test-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/in"]
+
+[[case]]
+id = "collections.in-array-tests-indexes"
+title = "`in` on a list"
+input = "2 in [1, 2]"
+python = '''2 in [1, 2]'''
+python_result = "bool True"
+javascript = '''2 in [1, 2]'''
+javascript_result = "boolean false"
+why = "JavaScript's `in` checks for an index (property) 2, which does not exist; Python checks values. includes() checks values."
+ai_trap = "Copying `x in items` verbatim: valid code, wrong meaning, and right by accident for small numbers."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#membership-test-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/in"]
+
+[[case]]
+id = "collections.includes-list-of-lists"
+title = "Membership of a list in a list of lists"
+input = "[1, 2] in [[1, 2]]"
+python = '''[1, 2] in [[1, 2]]'''
+python_result = "bool True"
+javascript = '''[[1, 2]].includes([1, 2])'''
+javascript_result = "boolean false"
+why = "includes compares with SameValueZero, which is identity for objects."
+ai_trap = "Visited-state sets in search algorithms never match."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/expressions.html#membership-test-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/includes"]
+
+[[case]]
+id = "collections.set-of-tuples"
+title = "Deduplicating pairs"
+input = "two equal pairs"
+python = '''len({(1, 2), (1, 2)})'''
+python_result = "int 1"
+javascript = '''new Set([[1, 2], [1, 2]]).size'''
+javascript_result = "number 2"
+why = "Set membership is identity for arrays."
+ai_trap = "set() of tuples -> new Set() of arrays: deduplication silently stops working."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#set-types-set-frozenset", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Set#value_equality"]
+
+[[case]]
+id = "collections.set-order"
+title = "Iteration order of a set of small integers"
+input = "{3, 1, 2}"
+python = '''list({3, 1, 2})'''
+python_result = "list [1, 2, 3]"
+javascript = '''[...new Set([3, 1, 2])]'''
+javascript_result = "object [ 3, 1, 2 ]"
+why = "A JavaScript Set keeps insertion order. A Python set has no defined order; small ints happen to come out by hash value, and strings change order between runs (hash randomisation)."
+ai_trap = "Output that depends on set order: both sides are 'right', so tests must sort or compare as sets."
+severity = "medium"
+contract = "real_difference"
+contract_note = "The results are lists in a different order, and order is behaviour here. If only membership matters, compare them as sets."
+sources = ["https://docs.python.org/3/library/stdtypes.html#set-types-set-frozenset", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Set"]
+
+[[case]]
+id = "collections.index-out-of-range"
+title = "List index past the end"
+input = "[1, 2][5]"
+python = '''[1, 2][5]'''
+python_result = "raises IndexError"
+javascript = '''[1, 2][5]'''
+javascript_result = "undefined undefined"
+why = "Arrays return undefined for a missing index."
+ai_trap = "Errors become undefined values that surface far away."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/exceptions.html#IndexError", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array#array_indices"]
+
+[[case]]
+id = "collections.negative-index"
+title = "Last item with a negative index"
+input = "[1, 2, 3][-1]"
+python = '''[1, 2, 3][-1]'''
+python_result = "int 3"
+javascript = '''[1, 2, 3][-1]'''
+javascript_result = "undefined undefined"
+why = "a[-1] reads a property named '-1'. a.at(-1) counts from the end."
+ai_trap = "Copying a[-1] verbatim."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#common-sequence-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/at"]
+
+[[case]]
+id = "collections.assign-past-end"
+title = "Assigning past the end of a list"
+input = "a = [1]; a[3] = 4"
+python = '''
+a = [1]
+a[3] = 4
+result = a
+'''
+python_result = "raises IndexError"
+javascript = '''
+const a = [1];
+a[3] = 4;
+result = a;
+'''
+javascript_result = "object [ 1, <2 empty items>, 4 ]"
+why = "Assigning past the end grows a JavaScript array and leaves holes; Python raises."
+ai_trap = "Holes are skipped by forEach/map but read as undefined by for...of and become null in JSON."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/exceptions.html#IndexError", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Indexed_collections#sparse_arrays"]
+
+[[case]]
+id = "collections.delete-element"
+title = "Deleting a list element"
+input = "del a[1]"
+python = '''
+a = [1, 2, 3]
+del a[1]
+result = a
+'''
+python_result = "list [1, 3]"
+javascript = '''
+const a = [1, 2, 3];
+delete a[1];
+result = a;
+'''
+javascript_result = "object [ 1, <1 empty item>, 3 ]"
+why = "delete removes the property and leaves a hole; the length stays 3. splice(i, 1) removes the element."
+ai_trap = "del -> delete is a natural-looking but wrong mapping."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/reference/simple_stmts.html#the-del-statement", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/delete"]
+
+[[case]]
+id = "collections.remove-missing"
+title = "Removing a value that is not there"
+input = "a.remove(3) on [1, 2]"
+python = '''
+a = [1, 2]
+a.remove(3)
+result = a
+'''
+python_result = "raises ValueError"
+javascript = '''
+const a = [1, 2];
+a.splice(a.indexOf(3), 1);
+result = a;
+'''
+javascript_result = "object [ 1 ]"
+why = "indexOf returns -1 for a missing value, and splice(-1, 1) removes the last element."
+ai_trap = "The standard 'remove' idiom deletes the wrong item when the value is missing."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/tutorial/datastructures.html#more-on-lists", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/splice"]
+
+[[case]]
+id = "collections.pop-empty"
+title = "pop() of an empty list"
+input = "[]"
+python = '''[].pop()'''
+python_result = "raises IndexError"
+javascript = '''[].pop()'''
+javascript_result = "undefined undefined"
+why = "pop() on an empty array returns undefined."
+ai_trap = "Stack and queue loops that relied on the exception to stop."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/tutorial/datastructures.html#more-on-lists", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/pop"]
+
+[[case]]
+id = "collections.index-of-missing"
+title = "list.index of a missing value"
+input = "[1].index(5)"
+python = '''[1].index(5)'''
+python_result = "raises ValueError"
+javascript = '''[1].indexOf(5)'''
+javascript_result = "number -1"
+why = "list.index raises; indexOf returns -1."
+ai_trap = "The -1 is then used as a position."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/tutorial/datastructures.html#more-on-lists", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/indexOf"]
+
+[[case]]
+id = "collections.zip-uneven"
+title = "zip of lists with different lengths"
+input = "[1, 2, 3] and ['a']"
+python = '''list(zip([1, 2, 3], ["a"]))'''
+python_result = "list [(1, 'a')]"
+javascript = '''
+const xs = [1, 2, 3], ys = ["a"];
+result = xs.map((x, i) => [x, ys[i]]);
+'''
+javascript_result = "object [ [ 1, 'a' ], [ 2, undefined ], [ 3, undefined ] ]"
+why = "zip stops at the shortest input; the usual map-with-index translation runs over the first list and fills undefined."
+ai_trap = "Pairing rows with headers or prices with quantities."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/functions.html#zip", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/map"]
+
+[[case]]
+id = "collections.array-holes-map"
+title = "Building a list from range(n)"
+input = "n = 3"
+python = '''[i * 2 for i in range(3)]'''
+python_result = "list [0, 2, 4]"
+javascript = '''Array(3).map((_, i) => i * 2)'''
+javascript_result = "object [ <3 empty items> ]"
+why = "Array(3) has three holes and map skips holes. Array.from({length: 3}, (_, i) => i * 2) is the translation."
+ai_trap = "A natural-looking one-liner that produces nothing."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/tutorial/datastructures.html#list-comprehensions", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Indexed_collections#sparse_arrays"]
+
+[[case]]
+id = "collections.shared-rows"
+title = "A grid built with list multiplication"
+input = "[[0] * 2] * 2, then set one cell"
+python = '''
+grid = [[0] * 2] * 2
+grid[0][0] = 1
+result = grid
+'''
+python_result = "list [[1, 0], [1, 0]]"
+javascript = '''
+const grid = Array.from({length: 2}, () => Array(2).fill(0));
+grid[0][0] = 1;
+result = grid;
+'''
+javascript_result = "object [ [ 1, 0 ], [ 0, 0 ] ]"
+why = "[[0] * 2] * 2 repeats a reference to the same inner list, so both rows change. The idiomatic JavaScript builds independent rows."
+ai_trap = "A translator that writes idiomatic code 'fixes' the Python aliasing bug, so outputs differ. A faithful port is Array(2).fill(row)."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/faq/programming.html#how-do-i-create-a-multidimensional-list", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/fill"]
+
+[[case]]
+id = "collections.reverse-returns-none"
+title = "Using the result of reverse()"
+input = "[1, 2].reverse()"
+python = '''[1, 2].reverse()'''
+python_result = "NoneType None"
+javascript = '''[1, 2].reverse()'''
+javascript_result = "object [ 2, 1 ]"
+why = "Python's in-place methods (reverse, sort, append) return None; JavaScript's reverse and sort return the array."
+ai_trap = "Code that (buggily) used `x = xs.reverse()` gets None in Python but an array in the port."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/tutorial/datastructures.html#more-on-lists", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/reverse"]
+
+[[case]]
+id = "collections.object-equality-key-order"
+title = "Comparing records through JSON text"
+input = "{'a': 1, 'b': 2} and {'b': 2, 'a': 1}"
+python = '''{"a": 1, "b": 2} == {"b": 2, "a": 1}'''
+python_result = "bool True"
+javascript = '''JSON.stringify({a: 1, b: 2}) === JSON.stringify({b: 2, a: 1})'''
+javascript_result = "boolean false"
+why = "dict equality ignores order. JSON text, the usual JavaScript deep-equality shortcut, depends on key order."
+ai_trap = "Deep equality via JSON.stringify, in the port and in comparators."
+severity = "high"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#dict", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify"]
+
+[[case]]
+id = "collections.dict-mutation-during-iteration"
+title = "Adding keys while iterating"
+input = "add 'b' while looping over {'a': 1}"
+python = '''
+d = {"a": 1}
+for k in d:
+    d["b"] = 2
+result = d
+'''
+python_result = "raises RuntimeError"
+javascript = '''
+const d = {a: 1};
+for (const k in d) d.b = 2;
+result = d;
+'''
+javascript_result = "object { a: 1, b: 2 }"
+why = "Python raises 'dictionary changed size during iteration'; JavaScript allows it (and may or may not visit the new key)."
+ai_trap = "A bug Python catches becomes silent."
+severity = "low"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#dict-views", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/for...in#deleted_added_or_modified_properties"]
+
+[[case]]
+id = "collections.list-index-string"
+title = "Indexing a list with a numeric string"
+input = "[1, 2]['1']"
+python = '''[1, 2]["1"]'''
+python_result = "raises TypeError"
+javascript = '''[1, 2]["1"]'''
+javascript_result = "number 2"
+why = "Array indexes are property names, so '1' works. Python requires an int."
+ai_trap = "Indexes from URLs or JSON strings work in JavaScript and fail in Python."
+severity = "medium"
+contract = "real_difference"
+sources = ["https://docs.python.org/3/library/stdtypes.html#common-sequence-operations", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array#array_indices"]
+
+[[case]]
+id = "collections.tuple-versus-array"
+title = "A tuple result"
+input = "a pair"
+python = '''(1, "a")'''
+python_result = "tuple (1, 'a')"
+javascript = '''[1, "a"]'''
+javascript_result = "object [ 1, 'a' ]"
+why = "JavaScript has no tuple type; arrays are the faithful translation."
+ai_trap = "Not a behaviour bug; a strict comparator sees two different kinds."
+severity = "low"
+contract = "sequence_kinds_equal"
+sources = ["https://docs.python.org/3/library/stdtypes.html#tuple", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array"]
+
+[[case]]
+id = "collections.dict-versus-map"
+title = "A dict translated as a Map"
+input = "{'a': 1}"
+python = '''{"a": 1}'''
+python_result = "dict {'a': 1}"
+javascript = '''new Map([["a", 1]])'''
+javascript_result = "object Map(1) { 'a' => 1 }"
+why = "A Map keeps key types and order like a dict, but it is a different kind from a plain object, and JSON.stringify turns it into {}."
+ai_trap = "A comparator or serializer that treats every JavaScript object alike reads a Map as empty."
+severity = "medium"
+contract = "text_form_ignored"
+contract_note = "The values are the same; only how each language prints or names them differs, so a value comparison (omnic verify) reports nothing."
+sources = ["https://docs.python.org/3/library/stdtypes.html#dict", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Map"]
+
+[[case]]
+id = "collections.append-return-value"
+title = "Using the return value of append"
+input = "[].append(5)"
+python = '''[].append(5)'''
+python_result = "NoneType None"
+javascript = '''[].push(5)'''
+javascript_result = "number 1"
+why = "append returns None; push returns the new length."
+ai_trap = "Chained or returned results of in-place calls."
+severity = "low"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/tutorial/datastructures.html#more-on-lists", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/push"]
+
+[[case]]
+id = "collections.deepcopy-as-spread"
+title = "deepcopy translated as a spread"
+input = "a = [[]]; copy, then change the copy's inner list"
+python = '''
+import copy
+a = [[]]
+b = copy.deepcopy(a)
+b[0].append(1)
+result = a
+'''
+python_result = "list [[]]"
+javascript = '''
+const a = [[]];
+const b = [...a];
+b[0].push(1);
+result = a;
+'''
+javascript_result = "object [ [ 1 ] ]"
+why = "Spread and Object.assign copy one level. structuredClone(a) is the closest deep copy (it still differs for classes and functions)."
+ai_trap = "deepcopy -> {...x} or [...x]: changes leak back into the original."
+severity = "high"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/copy.html#copy.deepcopy", "https://developer.mozilla.org/en-US/docs/Web/API/Window/structuredClone"]
+
+[[case]]
+id = "collections.plus-equals-alias"
+title = "+= on a list that has another name"
+input = "a = [1]; b = a; a += [2]"
+python = '''
+a = [1]
+b = a
+a += [2]
+result = b
+'''
+python_result = "list [1, 2]"
+javascript = '''
+let a = [1];
+const b = a;
+a = a.concat([2]);
+result = b;
+'''
+javascript_result = "object [ 1 ]"
+why = "For lists, += extends the same object in place, so every alias sees it. concat creates a new array. (For tuples and strings += creates a new object in Python too.)"
+ai_trap = "`a += b` -> `a = a.concat(b)` or `a = [...a, ...b]`."
+severity = "high"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/reference/simple_stmts.html#augmented-assignment-statements", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/concat"]
+
+[[case]]
+id = "collections.set-negative-zero"
+title = "Negative zero stored in a set"
+input = "{-0.0}"
+python = '''next(iter({-0.0}))'''
+python_result = "float -0.0"
+javascript = '''[...new Set([-0])][0]'''
+javascript_result = "number 0"
+why = "Set and Map normalise a -0 key to +0. Python keeps the object that was inserted."
+ai_trap = "Invisible except through division or Object.is."
+severity = "low"
+contract = "negative_zero_equal"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/stdtypes.html#set-types-set-frozenset", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Set#value_equality"]
+
+[[case]]
+id = "collections.buffer-slice-shares"
+title = "Slicing bytes: copy or view"
+input = "copy [1, 2], change the copy"
+python = '''
+a = bytearray([1, 2])
+b = a[:]
+b[0] = 9
+result = a[0]
+'''
+python_result = "int 1"
+javascript = '''
+const a = Buffer.from([1, 2]);
+const b = a.slice();
+b[0] = 9;
+result = a[0];
+'''
+javascript_result = "number 9"
+why = "Buffer.prototype.slice returns a view on the same memory (it is subarray); Python slices of bytes and bytearray copy. (Uint8Array.prototype.slice does copy.)"
+ai_trap = "Binary parsers that 'copy' a header and then modify it corrupt the original."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/stdtypes.html#bytearray", "https://nodejs.org/api/buffer.html#bufslicestart-end"]
+
+[[case]]
+id = "collections.enumerate-start"
+title = "enumerate with a start value"
+input = "['a', 'b'] from 1"
+python = '''list(enumerate(["a", "b"], 1))'''
+python_result = "list [(1, 'a'), (2, 'b')]"
+javascript = '''[...["a", "b"].entries()]'''
+javascript_result = "object [ [ 0, 'a' ], [ 1, 'b' ] ]"
+why = "entries() always counts from 0; enumerate's start argument has no JavaScript equivalent."
+ai_trap = "Line numbers and ranks off by one."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/functions.html#enumerate", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/entries"]
+
+[[case]]
+id = "collections.zip-strict"
+title = "zip(strict=True) with uneven inputs"
+input = "[1] and [2, 3]"
+python = '''list(zip([1], [2, 3], strict=True))'''
+python_result = "raises ValueError"
+javascript = '''
+const xs = [1], ys = [2, 3];
+result = xs.map((x, i) => [x, ys[i]]);
+'''
+javascript_result = "object [ [ 1, 2 ] ]"
+why = "strict=True (Python 3.10+) raises when lengths differ; the map translation silently drops the extra item."
+ai_trap = "A safety check disappears."
+severity = "low"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/functions.html#zip", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/map"]
+
+[[case]]
+id = "collections.lazy-map"
+title = "map() is lazy in Python"
+input = "map with a side effect, never consumed"
+python = '''
+log = []
+m = map(log.append, [1])
+result = log
+'''
+python_result = "list []"
+javascript = '''
+const log = [];
+[1].map(x => log.push(x));
+result = log;
+'''
+javascript_result = "object [ 1 ]"
+why = "Python 3's map, filter and zip return lazy iterators that do nothing until consumed (and can be consumed only once); Array.prototype.map runs at once."
+ai_trap = "Side effects happen in the port that never happened in Python, and a map reused twice is empty the second time in Python."
+severity = "medium"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/functions.html#map", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/map"]
+
+[[case]]
+id = "collections.next-of-empty"
+title = "Next item of an empty iterator"
+input = "next(iter([]))"
+python = '''next(iter([]))'''
+python_result = "raises StopIteration"
+javascript = '''[][Symbol.iterator]().next().value'''
+javascript_result = "undefined undefined"
+why = "Python signals the end with StopIteration (or a default argument); JavaScript returns {done: true, value: undefined}."
+ai_trap = "next(it) -> it.next().value treats 'finished' as an undefined item."
+severity = "low"
+contract = "real_difference"
+found_by = "GPT-6.3-astra"
+sources = ["https://docs.python.org/3/library/functions.html#next", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Iteration_protocols"]

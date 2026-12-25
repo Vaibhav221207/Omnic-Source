@@ -1,0 +1,5 @@
+shared["limit"] = 10
+shared["names"] = ["ada", "grace"]
+
+print(len(shared["names"]), shared["limit"])
+console.log(shared.names.length, shared.limit);

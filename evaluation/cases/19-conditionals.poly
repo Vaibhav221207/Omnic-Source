@@ -1,0 +1,13 @@
+score = 72
+if score >= 70:
+    grade = "pass"
+else:
+    grade = "retry"
+shared["grade"] = grade
+
+const mark = shared.grade === "pass" ? "✔" : "✘";
+if (mark === "✔") {
+  console.log("passed", mark);
+} else {
+  console.log("failed", mark);
+}

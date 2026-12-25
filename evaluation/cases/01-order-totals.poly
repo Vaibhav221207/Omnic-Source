@@ -1,0 +1,9 @@
+orders = [
+    {"item": "pen", "qty": 3, "price": 1.5},
+    {"item": "book", "qty": 1, "price": 12.0},
+]
+total = sum(o["qty"] * o["price"] for o in orders)
+shared["total"] = total
+
+const formatted = shared.total.toFixed(2);
+console.log(`Total: £${formatted}`);

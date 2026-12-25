@@ -1,0 +1,8 @@
+import json
+record = json.loads('{"id": 7, "tags": ["a", "b"]}')
+shared["record"] = record
+
+shared.record.tags.push("c");
+shared.record.checked = true;
+
+print(json.dumps(shared["record"], sort_keys=True))

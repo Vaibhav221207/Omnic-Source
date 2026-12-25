@@ -1,0 +1,55 @@
+# A whole small website in one file, with no headers.
+# Python prepares the data, HTML and CSS describe the page, JavaScript serves it.
+# Run it, open the address it prints, and press Ctrl+C to stop.
+
+shared["title"] = "Corner bookshop"
+books = [
+    {"name": "Dune", "price": 9.5},
+    {"name": "Emma", "price": 7.25},
+    {"name": "Ulysses", "price": 12.0},
+]
+shared["rows"] = "".join(
+    f"<tr><td>{book['name']}</td><td>{book['price']:.2f}</td></tr>" for book in books
+)
+shared["total"] = f"{sum(book['price'] for book in books):.2f}"
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{{ title }}</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <h1>{{ title }}</h1>
+  <table>
+    <tr><th>Book</th><th>Price</th></tr>
+    {{{ rows }}}
+  </table>
+  <p id="total">Total: {{ total }}</p>
+  <button id="hello">Say hello</button>
+  <script>
+    document.getElementById("hello").onclick = () => alert("Hello from {{ title }}");
+  </script>
+</body>
+</html>
+
+body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 30rem; }
+h1 { color: #2a5d84; }
+table { border-collapse: collapse; width: 100%; }
+td, th { border-bottom: 1px solid #ccc; padding: 0.4rem; text-align: left; }
+#total { font-weight: bold; }
+
+const http = require("http");
+const port = Number(process.env.PORT || 8322);
+const server = http.createServer((request, response) => {
+  console.log("request:", request.url);
+  if (request.url === "/style.css") {
+    response.setHeader("Content-Type", "text/css");
+    response.end(shared.css);
+  } else {
+    response.setHeader("Content-Type", "text/html; charset=utf-8");
+    response.end(shared.html);
+  }
+});
+server.listen(port, "127.0.0.1", () => console.log(`Open http://127.0.0.1:${server.address().port}/`));

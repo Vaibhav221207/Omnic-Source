@@ -1,0 +1,80 @@
+# A website that answers every visitor with fresh results, in one file with no headers.
+# Python holds the data and does the searching. JavaScript serves the page and,
+# for each search, calls the Python function while the site is running.
+# Run it, open the address it prints, type in the box, and press Ctrl+C to stop.
+
+books = [
+    {"title": "Dune", "author": "Frank Herbert", "year": 1965},
+    {"title": "Emma", "author": "Jane Austen", "year": 1815},
+    {"title": "Persuasion", "author": "Jane Austen", "year": 1817},
+    {"title": "Ulysses", "author": "James Joyce", "year": 1922},
+    {"title": "Dubliners", "author": "James Joyce", "year": 1914},
+]
+
+def search(text):
+    words = text.lower().split()
+    found = [
+        book for book in books
+        if all(word in (book["title"] + " " + book["author"]).lower() for word in words)
+    ]
+    return sorted(found, key=lambda book: book["year"])
+
+shared["count"] = len(books)
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Book search</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <h1>Book search</h1>
+  <p>{{ count }} books. Python searches them each time you type.</p>
+  <input id="query" placeholder="title or author" autofocus>
+  <ul id="results"></ul>
+  <script>
+    const box = document.getElementById("query");
+    const list = document.getElementById("results");
+    async function update() {
+      const response = await fetch("/search?q=" + encodeURIComponent(box.value));
+      const books = await response.json();
+      list.replaceChildren(...books.map((book) => {
+        const item = document.createElement("li");
+        item.textContent = book.title + ", " + book.author + " (" + book.year + ")";
+        return item;
+      }));
+    }
+    box.addEventListener("input", update);
+    update();
+  </script>
+</body>
+</html>
+
+body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 32rem; }
+h1 { color: #2a5d84; }
+input { font-size: 1.1rem; padding: 0.4rem; width: 100%; box-sizing: border-box; }
+li { padding: 0.3rem 0; border-bottom: 1px solid #ddd; }
+
+const http = require("http");
+const port = Number(process.env.PORT || 8323);
+const server = http.createServer(async (request, response) => {
+  const url = new URL(request.url, "http://localhost");
+  try {
+    if (url.pathname === "/search") {
+      const found = await python.search(url.searchParams.get("q") || "");
+      response.setHeader("Content-Type", "application/json");
+      response.end(JSON.stringify(found));
+    } else if (url.pathname === "/style.css") {
+      response.setHeader("Content-Type", "text/css");
+      response.end(shared.css);
+    } else {
+      response.setHeader("Content-Type", "text/html; charset=utf-8");
+      response.end(shared.html);
+    }
+  } catch (error) {
+    response.statusCode = 500;
+    response.end(String(error.message));
+  }
+});
+server.listen(port, "127.0.0.1", () => console.log(`Open http://127.0.0.1:${server.address().port}/`));

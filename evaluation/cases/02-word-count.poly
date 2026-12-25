@@ -1,0 +1,14 @@
+text = "the quick brown fox jumps over the lazy dog the end"
+words = text.split()
+counts = {}
+for word in words:
+    counts[word] = counts.get(word, 0) + 1
+shared["counts"] = counts
+
+let top = null;
+for (const [word, n] of Object.entries(shared.counts)) {
+  if (top === null || n > top.n) {
+    top = { word, n };
+  }
+}
+console.log("Most common:", top.word, top.n);

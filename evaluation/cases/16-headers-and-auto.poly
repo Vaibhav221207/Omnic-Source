@@ -1,0 +1,9 @@
+[python]
+def double(x):
+    return x * 2
+shared["base"] = double(21)
+
+[auto]
+const half = shared.base / 2;
+console.log(half);
+print(double(shared["base"]))

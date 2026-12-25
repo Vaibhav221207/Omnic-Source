@@ -1,0 +1,11 @@
+def slugify(title):
+    cleaned = title.strip().lower()
+    return cleaned.replace(" ", "-")
+
+function shout(text) {
+  return text.toUpperCase() + "!";
+}
+
+shared["slug"] = slugify("  Hello Polyglot World ")
+shared.loud = shout(shared.slug);
+print(shared["loud"])

@@ -1,0 +1,997 @@
+{
+  "about": "Labels were written by hand before the detector was run on each file. Each statement is [first line of code, number of lines, intended language]. 'needs-explicit' marks a statement whose meaning depends on the language and gives no reliable clue; Omnic should ask. 'either' marks a statement that does the same thing in every candidate language for any data; any choice is correct. 'context:<language>' marks a statement valid in both languages whose language a careful reader would choose from the surrounding code (added for the 0.5 predictor).",
+  "cases": {
+    "01-order-totals.poly": {
+      "note": "multiline data, generator expression, template literal",
+      "statements": [
+        [
+          "orders = [",
+          4,
+          "python"
+        ],
+        [
+          "total = sum(o[\"qty\"] * o[\"price\"] for o in orders)",
+          1,
+          "python"
+        ],
+        [
+          "shared[\"total\"] = total",
+          1,
+          "python"
+        ],
+        [
+          "const formatted = shared.total.toFixed(2);",
+          1,
+          "javascript"
+        ],
+        [
+          "console.log(`Total: £${formatted}`);",
+          1,
+          "javascript"
+        ]
+      ],
+      "stdout": "[javascript] Total: £16.50\n"
+    },
+    "02-word-count.poly": {
+      "note": "plain assignments whose language is only clear from later use",
+      "statements": [
+        [
+          "text = \"the quick brown fox jumps over the lazy dog the end\"",
+          1,
+          "python"
+        ],
+        [
+          "words = text.split()",
+          1,
+          "python"
+        ],
+        [
+          "counts = {}",
+          1,
+          "python"
+        ],
+        [
+          "for word in words:",
+          2,
+          "python"
+        ],
+        [
+          "shared[\"counts\"] = counts",
+          1,
+          "python"
+        ],
+        [
+          "let top = null;",
+          1,
+          "javascript"
+        ],
+        [
+          "for (const [word, n] of Object.entries(shared.counts)) {",
+          5,
+          "javascript"
+        ],
+        [
+          "console.log(\"Most common:\", top.word, top.n);",
+          1,
+          "javascript"
+        ]
+      ],
+      "stdout": "[javascript] Most common: the 3\n"
+    },
+    "03-temperature.poly": {
+      "note": "JavaScript first, then Python; a JavaScript variable named like a Python built-in",
+      "statements": [
+        [
+          "const readings = [21.5, 19.0, 23.25, 22.0];",
+          1,
+          "javascript"
+        ],
+        [
+          "const max = Math.max(...readings);",
+          1,
+          "javascript"
+        ],
+        [
+          "shared.readings = readings;",
+          1,
+          "javascript"
+        ],
+        [
+          "shared.max = max;",
+          1,
+          "javascript"
+        ],
+        [
+          "average = sum(shared[\"readings\"]) / len(shared[\"readings\"])",
+          1,
+          "python"
+        ],
+        [
+          "print(f\"max {shared['max']} average {average:.2f}\")",
+          1,
+          "python"
+        ]
+      ],
+      "stdout": "[python] max 23.25 average 21.44\n"
+    },
+    "04-functions.poly": {
+      "note": "functions defined in each language and called later",
+      "statements": [
+        [
+          "def slugify(title):",
+          3,
+          "python"
+        ],
+        [
+          "function shout(text) {",
+          3,
+          "javascript"
+        ],
+        [
+          "shared[\"slug\"] = slugify(\"  Hello Polyglot World \")",
+          1,
+          "python"
+        ],
+        [
+          "shared.loud = shout(shared.slug);",
+          1,
+          "javascript"
+        ],
+        [
+          "print(shared[\"loud\"])",
+          1,
+          "python"
+        ]
+      ],
+      "stdout": "[python] HELLO-POLYGLOT-WORLD!\n"
+    },
+    "05-ambiguous-setup.poly": {
+      "note": "set-up lines that mean the same in both languages",
+      "statements": [
+        [
+          "shared[\"limit\"] = 10",
+          1,
+          "either"
+        ],
+        [
+          "shared[\"names\"] = [\"ada\", \"grace\"]",
+          1,
+          "either"
+        ],
+        [
+          "print(len(shared[\"names\"]), shared[\"limit\"])",
+          1,
+          "python"
+        ],
+        [
+          "console.log(shared.names.length, shared.limit);",
+          1,
+          "javascript"
+        ]
+      ],
+      "stdout": "[python] 2 10\n[javascript] 2 10\n"
+    },
+    "06-floor-division.poly": {
+      "note": "`//` means different things; the later print makes the intent Python",
+      "statements": [
+        [
+          "minutes = 135",
+          1,
+          "python"
+        ],
+        [
+          "hours = minutes // 60",
+          1,
+          "python"
+        ],
+        [
+          "print(hours, \"hours\")",
+          1,
+          "python"
+        ]
+      ],
+      "stdout": "[python] 2 hours\n"
+    },
+    "07-strings-with-code.poly": {
+      "note": "other-language code and tag-like text inside strings",
+      "statements": [
+        [
+          "snippet = \"console.log('hi'); // js\"",
+          1,
+          "python"
+        ],
+        [
+          "print(len(snippet))",
+          1,
+          "python"
+        ],
+        [
+          "const note = \"print('x')  # py\";",
+          1,
+          "javascript"
+        ],
+        [
+          "console.log(note.length);",
+          1,
+          "javascript"
+        ]
+      ],
+      "stdout": "[python] 24\n[javascript] 16\n"
+    },
+    "08-comments.poly": {
+      "note": "comments in both styles, before, after, and between statements",
+      "statements": [
+        [
+          "scores = [70, 85, 90]  # three students",
+          1,
+          "python"
+        ],
+        [
+          "shared[\"scores\"] = scores",
+          1,
+          "python"
+        ],
+        [
+          "shared.curved = shared.scores.map((s) => s + 5); // add five",
+          1,
+          "javascript"
+        ],
+        [
+          "console.log(shared.curved.join(\", \"));",
+          1,
+          "javascript"
+        ]
+      ],
+      "stdout": "[javascript] 75, 90, 95\n"
+    },
+    "09-json-roundtrip.poly": {
+      "note": "nested shared edits from JavaScript",
+      "statements": [
+        [
+          "import json",
+          1,
+          "python"
+        ],
+        [
+          "record = json.loads('{\"id\": 7, \"tags\": [\"a\", \"b\"]}')",
+          1,
+          "python"
+        ],
+        [
+          "shared[\"record\"] = record",
+          1,
+          "python"
+        ],
+        [
+          "shared.record.tags.push(\"c\");",
+          1,
+          "javascript"
+        ],
+        [
+          "shared.record.checked = true;",
+          1,
+          "javascript"
+        ],
+        [
+          "print(json.dumps(shared[\"record\"], sort_keys=True))",
+          1,
+          "python"
+        ]
+      ],
+      "stdout": "[python] {\"checked\": true, \"id\": 7, \"tags\": [\"a\", \"b\", \"c\"]}\n"
+    },
+    "10-class-and-object.poly": {
+      "note": "classes in both languages; a blank line inside a class body",
+      "statements": [
+        [
+          "class Counter:",
+          7,
+          "python"
+        ],
+        [
+          "counter = Counter()",
+          1,
+          "python"
+        ],
+        [
+          "counter.bump()",
+          1,
+          "python"
+        ],
+        [
+          "shared[\"count\"] = counter.bump(4)",
+          1,
+          "python"
+        ],
+        [
+          "class Greeter {",
+          8,
+          "javascript"
+        ],
+        [
+          "const greeter = new Greeter(\"omnic\");",
+          1,
+          "javascript"
+        ],
+        [
+          "console.log(greeter.greet(shared.count));",
+          1,
+          "javascript"
+        ]
+      ],
+      "stdout": "[javascript] hello omnic x5\n"
+    },
+    "11-switching.poly": {
+      "note": "language changes on every line",
+      "statements": [
+        [
+          "shared[\"log\"] = []  # py",
+          1,
+          "python"
+        ],
+        [
+          "shared[\"log\"].append(\"py:start\")",
+          1,
+          "python"
+        ],
+        [
+          "shared.log.push(\"js:one\");",
+          1,
+          "javascript"
+        ],
+        [
+          "shared[\"log\"].append(\"py:two\")",
+          1,
+          "python"
+        ],
+        [
+          "shared.log.push(\"js:three\");",
+          1,
+          "javascript"
+        ],
+        [
+          "print(\" > \".join(shared[\"log\"]))",
+          1,
+          "python"
+        ]
+      ],
+      "stdout": "[python] py:start > js:one > py:two > js:three\n"
+    },
+    "12-error-handling.poly": {
+      "note": "try statements with several clauses in each language",
+      "statements": [
+        [
+          "try:",
+          6,
+          "python"
+        ],
+        [
+          "try {",
+          7,
+          "javascript"
+        ],
+        [
+          "print(shared)",
+          1,
+          "python"
+        ]
+      ],
+      "stdout": "[python] {'value': -1, 'parseFailed': True, 'done': True}\n"
+    },
+    "13-same-name-both.poly": {
+      "note": "one name defined in both runtimes, then used without a clue",
+      "statements": [
+        [
+          "let total = 0;",
+          1,
+          "javascript"
+        ],
+        [
+          "total = 10  # py",
+          1,
+          "python"
+        ],
+        [
+          "total += 5",
+          1,
+          "needs-explicit"
+        ],
+        [
+          "print(total)",
+          1,
+          "python"
+        ]
+      ],
+      "stdout": null
+    },
+    "14-multiline-data.poly": {
+      "note": "multi-line literals in each language",
+      "statements": [
+        [
+          "config = {",
+          5,
+          "python"
+        ],
+        [
+          "shared[\"config\"] = config",
+          1,
+          "python"
+        ],
+        [
+          "const summary = {",
+          5,
+          "javascript"
+        ],
+        [
+          "console.log(JSON.stringify(summary));",
+          1,
+          "javascript"
+        ]
+      ],
+      "stdout": "[javascript] {\"name\":\"demo\",\"count\":3,\"enabled\":true}\n"
+    },
+    "15-while-loops.poly": {
+      "note": "loops; plain counters defined before a loop uses them",
+      "statements": [
+        [
+          "n = 27",
+          1,
+          "python"
+        ],
+        [
+          "steps = 0",
+          1,
+          "python"
+        ],
+        [
+          "while n != 1:",
+          3,
+          "python"
+        ],
+        [
+          "shared[\"steps\"] = steps",
+          1,
+          "python"
+        ],
+        [
+          "let countdown = 3;",
+          1,
+          "javascript"
+        ],
+        [
+          "while (countdown > 0) {",
+          3,
+          "javascript"
+        ],
+        [
+          "console.log(shared.steps, countdown);",
+          1,
+          "javascript"
+        ]
+      ],
+      "stdout": "[javascript] 111 0\n"
+    },
+    "16-headers-and-auto.poly": {
+      "note": "an explicit header followed by automatic detection",
+      "statements": [
+        [
+          "def double(x):",
+          3,
+          "python"
+        ],
+        [
+          "const half = shared.base / 2;",
+          1,
+          "javascript"
+        ],
+        [
+          "console.log(half);",
+          1,
+          "javascript"
+        ],
+        [
+          "print(double(shared[\"base\"]))",
+          1,
+          "python"
+        ]
+      ],
+      "stdout": "[javascript] 21\n[python] 84\n"
+    },
+    "17-list-methods.poly": {
+      "note": "methods that exist in both languages",
+      "statements": [
+        [
+          "shared[\"items\"] = [3, 1, 2]",
+          1,
+          "either"
+        ],
+        [
+          "shared[\"items\"].sort()",
+          1,
+          "needs-explicit"
+        ],
+        [
+          "shared[\"items\"].reverse()",
+          1,
+          "either"
+        ],
+        [
+          "print(shared[\"items\"])",
+          1,
+          "python"
+        ]
+      ],
+      "stdout": null
+    },
+    "18-lambda-and-arrow.poly": {
+      "note": "small functions written each language's way",
+      "statements": [
+        [
+          "square = lambda x: x * x",
+          1,
+          "python"
+        ],
+        [
+          "shared[\"squares\"] = [square(n) for n in range(5)]",
+          1,
+          "python"
+        ],
+        [
+          "const cube = (x) => x * x * x;",
+          1,
+          "javascript"
+        ],
+        [
+          "shared.cubes = shared.squares.map((value, index) => cube(index));",
+          1,
+          "javascript"
+        ],
+        [
+          "console.log(shared.squares, shared.cubes);",
+          1,
+          "javascript"
+        ]
+      ],
+      "stdout": "[javascript] [ 0, 1, 4, 9, 16 ] [ 0, 1, 8, 27, 64 ]\n"
+    },
+    "19-conditionals.poly": {
+      "note": "if/else in each language, a ternary, non-ASCII text",
+      "statements": [
+        [
+          "score = 72",
+          1,
+          "python"
+        ],
+        [
+          "if score >= 70:",
+          4,
+          "python"
+        ],
+        [
+          "shared[\"grade\"] = grade",
+          1,
+          "python"
+        ],
+        [
+          "const mark = shared.grade === \"pass\" ? \"✔\" : \"✘\";",
+          1,
+          "javascript"
+        ],
+        [
+          "if (mark === \"✔\") {",
+          5,
+          "javascript"
+        ]
+      ],
+      "stdout": "[javascript] passed ✔\n"
+    },
+    "20-text-building.poly": {
+      "note": "a chain of statements that work identically in both languages (plain variables cross between languages, so the split no longer matters)",
+      "statements": [
+        [
+          "name = \"Ada\"",
+          1,
+          "either"
+        ],
+        [
+          "greeting = \"Hello, \" + name",
+          1,
+          "either"
+        ],
+        [
+          "shared[\"greeting\"] = greeting",
+          1,
+          "either"
+        ],
+        [
+          "console.log(shared.greeting + \"!\");",
+          1,
+          "javascript"
+        ]
+      ],
+      "stdout": "[javascript] Hello, Ada!\n"
+    },
+    "21-config-defaults.poly": {
+      "note": "plain shared settings at the top of a JavaScript-only program",
+      "statements": [
+        [
+          "shared[\"retries\"] = 3",
+          1,
+          "either"
+        ],
+        [
+          "shared[\"hosts\"] = [\"alpha\", \"beta\"]",
+          1,
+          "either"
+        ],
+        [
+          "const hosts = shared.hosts.map((h) => h.toUpperCase());",
+          1,
+          "javascript"
+        ],
+        [
+          "console.log(hosts.join(\" \"), shared.retries);",
+          1,
+          "javascript"
+        ]
+      ],
+      "stdout": "[javascript] ALPHA BETA 3\n"
+    },
+    "22-mixed-meaning.poly": {
+      "note": "a statement whose meaning differs next to one that is the same everywhere",
+      "statements": [
+        [
+          "shared[\"half\"] = 9 // 2",
+          1,
+          "needs-explicit"
+        ],
+        [
+          "shared[\"ratio\"] = 0.25",
+          1,
+          "either"
+        ],
+        [
+          "print(shared[\"half\"], shared[\"ratio\"])",
+          1,
+          "python"
+        ]
+      ],
+      "stdout": null
+    },
+    "23-copy-between.poly": {
+      "note": "a shared value built from another shared value",
+      "statements": [
+        [
+          "import os",
+          1,
+          "python"
+        ],
+        [
+          "shared[\"sep\"] = os.sep",
+          1,
+          "python"
+        ],
+        [
+          "shared[\"parts\"] = [\"a\", \"b\", shared[\"sep\"]]",
+          1,
+          "either"
+        ],
+        [
+          "console.log(shared.parts.length);",
+          1,
+          "javascript"
+        ]
+      ],
+      "stdout": "[javascript] 3\n"
+    },
+    "24-float-trap.poly": {
+      "note": "4.0 stays a float in Python but becomes a whole number in JavaScript",
+      "statements": [
+        [
+          "shared[\"price\"] = 4.0",
+          1,
+          "needs-explicit"
+        ],
+        [
+          "shared[\"count\"] = 2",
+          1,
+          "either"
+        ],
+        [
+          "print(shared[\"price\"] * shared[\"count\"])",
+          1,
+          "python"
+        ]
+      ],
+      "stdout": null
+    },
+    "25-two-definers.poly": {
+      "note": "a variable set twice, then used by Python",
+      "statements": [
+        [
+          "mode = \"fast\"",
+          1,
+          "python"
+        ],
+        [
+          "mode = \"careful\"",
+          1,
+          "python"
+        ],
+        [
+          "print(\"mode:\", mode)",
+          1,
+          "python"
+        ],
+        [
+          "console.log(\"done\");",
+          1,
+          "javascript"
+        ]
+      ],
+      "stdout": "[python] mode: careful\n[javascript] done\n"
+    },
+    "26-setup-variables.poly": {
+      "note": "set-up variables used once by Python",
+      "statements": [
+        [
+          "width = 4",
+          1,
+          "python"
+        ],
+        [
+          "height = 3",
+          1,
+          "python"
+        ],
+        [
+          "print(\"area\", width * height)",
+          1,
+          "python"
+        ]
+      ],
+      "stdout": "[python] area 12\n"
+    },
+    "27-function-uses-global.poly": {
+      "note": "a variable used only inside a later function body",
+      "statements": [
+        [
+          "limit = 10",
+          1,
+          "python"
+        ],
+        [
+          "def within(n):",
+          2,
+          "python"
+        ],
+        [
+          "print(within(4))",
+          1,
+          "python"
+        ]
+      ],
+      "stdout": "[python] True\n"
+    },
+    "28-reverse.poly": {
+      "note": "reversing a shared list, the same in both languages",
+      "statements": [
+        [
+          "shared[\"steps\"] = [\"one\", \"two\", \"three\"]",
+          1,
+          "either"
+        ],
+        [
+          "shared[\"steps\"].reverse()",
+          1,
+          "either"
+        ],
+        [
+          "console.log(shared.steps.join(\" < \"));",
+          1,
+          "javascript"
+        ]
+      ],
+      "stdout": "[javascript] three < two < one\n"
+    },
+    "29-overwritten.poly": {
+      "note": "a value that is overwritten before anyone reads it",
+      "statements": [
+        [
+          "label = \"first\"",
+          1,
+          "either"
+        ],
+        [
+          "console.log(\"label set\");",
+          1,
+          "javascript"
+        ],
+        [
+          "label = \"second\"",
+          1,
+          "python"
+        ],
+        [
+          "print(label)",
+          1,
+          "python"
+        ]
+      ],
+      "stdout": "[javascript] label set\n[python] second\n"
+    },
+    "30-js-setup.poly": {
+      "note": "a set-up variable used by a JavaScript loop",
+      "statements": [
+        [
+          "retries = 3",
+          1,
+          "javascript"
+        ],
+        [
+          "for (let i = 0; i < retries; i++) {",
+          3,
+          "javascript"
+        ]
+      ],
+      "stdout": "[javascript] try 0\n[javascript] try 1\n[javascript] try 2\n"
+    },
+    "31-chain-with-operator.poly": {
+      "note": "a chain of variables joined with +; before plain variables crossed between languages each line depended on where the others ran, now the split no longer matters",
+      "statements": [
+        [
+          "first = \"Ada\"",
+          1,
+          "either"
+        ],
+        [
+          "full = first + \" Lovelace\"",
+          1,
+          "either"
+        ],
+        [
+          "shared[\"name\"] = full",
+          1,
+          "either"
+        ],
+        [
+          "console.log(shared.name);",
+          1,
+          "javascript"
+        ]
+      ],
+      "stdout": "[javascript] Ada Lovelace\n"
+    },
+    "32-split-the-bill.poly": {
+      "note": "floor division between Python lines",
+      "statements": [
+        [
+          "print(\"Splitting the bill\")",
+          1,
+          "python"
+        ],
+        [
+          "shared[\"each\"] = 90 // 4",
+          1,
+          "context:python"
+        ],
+        [
+          "print(\"Each pays\", shared[\"each\"])",
+          1,
+          "python"
+        ]
+      ],
+      "stdout": "[python] Splitting the bill\n[python] Each pays 22\n"
+    },
+    "33-text-plus-number.poly": {
+      "note": "text + number always fails in Python",
+      "statements": [
+        [
+          "console.log(\"Building the label\");",
+          1,
+          "javascript"
+        ],
+        [
+          "shared[\"label\"] = \"Total: \" + 5",
+          1,
+          "javascript"
+        ],
+        [
+          "console.log(shared.label);",
+          1,
+          "javascript"
+        ]
+      ],
+      "stdout": "[javascript] Building the label\n[javascript] Total: 5\n"
+    },
+    "34-loose-equality.poly": {
+      "note": "== between JavaScript lines",
+      "statements": [
+        [
+          "shared[\"a\"] = 1",
+          1,
+          "either"
+        ],
+        [
+          "shared[\"b\"] = \"1\"",
+          1,
+          "either"
+        ],
+        [
+          "console.log(\"comparing\");",
+          1,
+          "javascript"
+        ],
+        [
+          "shared[\"same\"] = shared[\"a\"] == shared[\"b\"]",
+          1,
+          "context:javascript"
+        ],
+        [
+          "console.log(shared.same);",
+          1,
+          "javascript"
+        ]
+      ],
+      "stdout": "[javascript] comparing\n[javascript] true\n"
+    },
+    "35-split-context.poly": {
+      "note": "the code before and after disagree",
+      "statements": [
+        [
+          "print(\"python part\")",
+          1,
+          "python"
+        ],
+        [
+          "shared[\"half\"] = 9 // 2",
+          1,
+          "needs-explicit"
+        ],
+        [
+          "console.log(\"javascript part\");",
+          1,
+          "javascript"
+        ]
+      ],
+      "stdout": null
+    },
+    "36-prediction-at-start.poly": {
+      "note": "an ambiguous first line followed by Python",
+      "statements": [
+        [
+          "shared[\"count\"] = 10 // 3",
+          1,
+          "context:python"
+        ],
+        [
+          "print(\"count is\", shared[\"count\"])",
+          1,
+          "python"
+        ]
+      ],
+      "stdout": "[python] count is 3\n"
+    },
+    "37-real-comment.poly": {
+      "note": "// followed by words is a JavaScript comment",
+      "statements": [
+        [
+          "console.log(\"setup\");",
+          1,
+          "javascript"
+        ],
+        [
+          "shared[\"width\"] = 640 // default width",
+          1,
+          "javascript"
+        ],
+        [
+          "console.log(shared.width);",
+          1,
+          "javascript"
+        ]
+      ],
+      "stdout": "[javascript] setup\n[javascript] 640\n"
+    }
+  }
+}

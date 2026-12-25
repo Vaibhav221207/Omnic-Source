@@ -1,0 +1,12 @@
+[python]
+shared["number"] = sum([2, 3, 5])
+shared["items"] = [1, 2, shared["number"]]
+print("Python produced", shared["number"])
+
+[javascript]
+shared.number *= 3;
+shared.items[2] = shared.number;
+console.log("JavaScript changed it to", shared.number);
+
+[python]
+print("Python reads", shared["number"], shared["items"])

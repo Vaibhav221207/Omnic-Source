@@ -1,0 +1,115 @@
+# A to-do list website in one file, with no headers.
+# Python keeps the tasks in a SQLite database and does the work.
+# JavaScript runs the web server and calls Python for every request.
+# Run it, open the address it prints, add and tick tasks. Ctrl+C stops it.
+
+import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.execute("create table tasks (id integer primary key, text text not null, done integer default 0)")
+
+def add_task(text):
+    text = text.strip()
+    if not text:
+        raise ValueError("a task needs some text")
+    cursor = db.execute("insert into tasks (text) values (?)", (text,))
+    db.commit()
+    return cursor.lastrowid
+
+def toggle_task(task_id):
+    db.execute("update tasks set done = 1 - done where id = ?", (task_id,))
+    db.commit()
+
+def list_tasks():
+    rows = db.execute("select id, text, done from tasks order by id").fetchall()
+    return [{"id": row[0], "text": row[1], "done": bool(row[2])} for row in rows]
+
+def summary():
+    tasks = list_tasks()
+    left = sum(1 for task in tasks if not task["done"])
+    return {"total": len(tasks), "left": left}
+
+add_task("Try Omnic")
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>To-do</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <h1>To-do</h1>
+  <form id="add"><input id="text" placeholder="new task" autofocus><button>Add</button></form>
+  <p id="summary"></p>
+  <ul id="tasks"></ul>
+  <script>
+    async function refresh() {
+      const tasks = await (await fetch("/tasks")).json();
+      const counts = await (await fetch("/summary")).json();
+      document.getElementById("summary").textContent = counts.left + " of " + counts.total + " left";
+      document.getElementById("tasks").replaceChildren(...tasks.map((task) => {
+        const item = document.createElement("li");
+        item.textContent = task.text;
+        item.className = task.done ? "done" : "";
+        item.onclick = async () => { await fetch("/toggle?id=" + task.id, { method: "POST" }); refresh(); };
+        return item;
+      }));
+    }
+    document.getElementById("add").onsubmit = async (event) => {
+      event.preventDefault();
+      const box = document.getElementById("text");
+      await fetch("/add", { method: "POST", body: box.value });
+      box.value = "";
+      refresh();
+    };
+    refresh();
+  </script>
+</body>
+</html>
+
+body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 30rem; }
+li { cursor: pointer; padding: 0.3rem 0; }
+li.done { text-decoration: line-through; color: #888; }
+
+const http = require("http");
+const port = Number(process.env.PORT || 8324);
+
+function readBody(request) {
+  return new Promise((resolve) => {
+    let body = "";
+    request.on("data", (part) => { body += part; });
+    request.on("end", () => resolve(body));
+  });
+}
+
+function sendJson(response, value) {
+  response.setHeader("Content-Type", "application/json");
+  response.end(JSON.stringify(value));
+}
+
+const server = http.createServer(async (request, response) => {
+  const url = new URL(request.url, "http://localhost");
+  try {
+    if (url.pathname === "/tasks") {
+      sendJson(response, await python.list_tasks());
+    } else if (url.pathname === "/summary") {
+      sendJson(response, await python.summary());
+    } else if (url.pathname === "/add" && request.method === "POST") {
+      sendJson(response, { id: await python.add_task(await readBody(request)) });
+    } else if (url.pathname === "/toggle" && request.method === "POST") {
+      await python.toggle_task(Number(url.searchParams.get("id")));
+      sendJson(response, { ok: true });
+    } else if (url.pathname === "/style.css") {
+      response.setHeader("Content-Type", "text/css");
+      response.end(shared.css);
+    } else {
+      response.setHeader("Content-Type", "text/html; charset=utf-8");
+      response.end(shared.html);
+    }
+  } catch (error) {
+    response.statusCode = 400;
+    sendJson(response, { error: String(error.message) });
+  }
+});
+server.listen(port, "127.0.0.1", () => console.log(`Open http://127.0.0.1:${server.address().port}/`));

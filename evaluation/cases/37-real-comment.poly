@@ -1,0 +1,3 @@
+console.log("setup");
+shared["width"] = 640 // default width
+console.log(shared.width);

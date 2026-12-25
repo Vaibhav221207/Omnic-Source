@@ -1,0 +1,4 @@
+first = "Ada"
+full = first + " Lovelace"
+shared["name"] = full
+console.log(shared.name);

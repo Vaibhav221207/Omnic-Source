@@ -1,0 +1,4 @@
+import os
+shared["sep"] = os.sep
+shared["parts"] = ["a", "b", shared["sep"]]
+console.log(shared.parts.length);

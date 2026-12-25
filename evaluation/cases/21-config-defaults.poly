@@ -1,0 +1,4 @@
+shared["retries"] = 3
+shared["hosts"] = ["alpha", "beta"]
+const hosts = shared.hosts.map((h) => h.toUpperCase());
+console.log(hosts.join(" "), shared.retries);

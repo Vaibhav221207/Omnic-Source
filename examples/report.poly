@@ -1,0 +1,24 @@
+[python]
+# Python is good at number work: summarise some temperature readings.
+import statistics
+
+readings = [18.5, 21.0, 19.5, 24.0, 22.5]
+shared["summary"] = {
+    "count": len(readings),
+    "mean": round(statistics.mean(readings), 2),
+    "highest": max(readings),
+}
+
+[javascript]
+// JavaScript formats the summary using its built-in number formatting.
+const format = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 1 });
+const summary = shared.summary;
+shared.lines = [
+  `Readings: ${summary.count}`,
+  `Average:  ${format.format(summary.mean)} °C`,
+  `Highest:  ${format.format(summary.highest)} °C`,
+];
+
+[python]
+for line in shared["lines"]:
+    print(line)

@@ -1,0 +1,3 @@
+console.log("Building the label");
+shared["label"] = "Total: " + 5
+console.log(shared.label);

@@ -1,0 +1,15 @@
+try:
+    value = int("12a")
+except ValueError:
+    value = -1
+finally:
+    shared["value"] = value
+
+try {
+  JSON.parse("{broken");
+} catch (error) {
+  shared.parseFailed = true;
+} finally {
+  shared.done = true;
+}
+print(shared)
